@@ -1036,7 +1036,7 @@ class _ClassSummaryCard extends StatelessWidget {
                 children: [
                   _StatItem(
                     'Hadir',
-                    data.hadir + data.pulang,
+                    data.onTimeCount,
                     const Color(0xFF10B981),
                     Icons.check_circle_outline_rounded,
                   ),
