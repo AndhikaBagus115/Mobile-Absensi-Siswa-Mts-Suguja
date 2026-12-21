@@ -14,6 +14,7 @@ class EditSiswaLogic extends ChangeNotifier {
   final ImagePicker _picker = ImagePicker();
 
   bool isLoading = false;
+  String? lastError;
   File? selectedFile;
 
   /// Fetch existing keterangan from database for initial load
@@ -66,46 +67,29 @@ class EditSiswaLogic extends ChangeNotifier {
     String? namaSiswa,
     String? oldSuratUrl,
   }) async {
+    if (isLoading) return false;
     isLoading = true;
+    lastError = null;
     notifyListeners();
 
     try {
       final attendanceStatus = AttendanceStatus.fromValue(status);
 
-      // 1. Always upsert the main attendance status with keterangan & cleared time if alfa/sakit/izin
+      // Upload and commit the document plus attendance through one server transaction.
       final absensiSuccess = await _absensiRepository.upsertAbsensi(
         siswaId: siswaId,
         tanggal: tanggal,
         status: attendanceStatus,
         keterangan: keterangan,
+        file: attendanceStatus.requiresDocument ? selectedFile : null,
       );
 
       if (!absensiSuccess) {
-        throw Exception('Failed to update attendance status');
+        lastError = _absensiRepository.lastError;
+        return false;
       }
 
-      // 2. Handle document logic based on status
-      if (attendanceStatus.requiresDocument) {
-        // For 'Sakit' or 'Izin', if a new file is selected, upsert it.
-        if (selectedFile != null) {
-          await _absensiRepository.upsertSurat(
-            siswaId: siswaId,
-            tanggal: tanggal,
-            status: attendanceStatus,
-            file: selectedFile!,
-          );
-        }
-      } else {
-        // For other statuses, if there was an old surat, delete it.
-        if (oldSuratUrl != null && oldSuratUrl.isNotEmpty) {
-          await _absensiRepository.deleteSurat(
-            siswaId: siswaId,
-            tanggal: tanggal,
-          );
-        }
-      }
-
-      // 3. Send notification to parents if status is not hadir / updated
+      // Request push only after the stored mutation has been acknowledged.
       if (namaSiswa != null && namaSiswa.isNotEmpty) {
         try {
           final tglStr = DateFormat('yyyy-MM-dd').format(tanggal);
@@ -123,6 +107,7 @@ class EditSiswaLogic extends ChangeNotifier {
 
       return true;
     } catch (e) {
+      lastError = 'Penyimpanan belum dapat dipastikan. Silakan coba lagi.';
       SafeLog.debug('edit_siswa_logic.error_submit');
       return false;
     } finally {

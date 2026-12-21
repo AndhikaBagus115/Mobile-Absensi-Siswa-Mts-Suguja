@@ -34,6 +34,9 @@ class SuratPengajuan {
   final String? fileUrl;
   final SuratStatus status;
   final String? catatanGuru;
+  final int version;
+  final String? reviewedBy;
+  final DateTime? reviewedAt;
   final DateTime createdAt;
 
   SuratPengajuan({
@@ -50,6 +53,9 @@ class SuratPengajuan {
     this.fileUrl,
     required this.status,
     this.catatanGuru,
+    this.version = 0,
+    this.reviewedBy,
+    this.reviewedAt,
     required this.createdAt,
   });
 
@@ -61,17 +67,18 @@ class SuratPengajuan {
 
   factory SuratPengajuan.fromJson(Map<String, dynamic> json) {
     final siswaObj = json['siswa'] as Map<String, dynamic>?;
-    final kelasObj = siswaObj?['kelas'] as Map<String, dynamic>? ??
+    final kelasObj =
+        siswaObj?['kelas'] as Map<String, dynamic>? ??
         json['kelas'] as Map<String, dynamic>?;
 
     return SuratPengajuan(
       id: json['id'] as int? ?? 0,
       siswaId: json['siswa_id'] as int? ?? 0,
-      namaSiswa:
-          json['nama_siswa'] as String? ?? siswaObj?['nama'] as String?,
+      namaSiswa: json['nama_siswa'] as String? ?? siswaObj?['nama'] as String?,
       nisSiswa: json['nis'] as String? ?? siswaObj?['nis'] as String?,
       kelasId: json['kelas_id'] as int? ?? siswaObj?['kelas_id'] as int?,
-      namaKelas: json['nama_kelas'] as String? ??
+      namaKelas:
+          json['nama_kelas'] as String? ??
           kelasObj?['nama_kelas'] as String? ??
           kelasObj?['nama'] as String?,
       jenis: json['jenis'] as String? ?? 'izin',
@@ -81,6 +88,9 @@ class SuratPengajuan {
       fileUrl: json['file_url'] as String?,
       status: SuratStatus.fromValue(json['status'] as String?),
       catatanGuru: json['catatan_guru'] as String?,
+      version: (json['version'] as num?)?.toInt() ?? 0,
+      reviewedBy: json['reviewed_by'] as String?,
+      reviewedAt: DateTime.tryParse(json['reviewed_at']?.toString() ?? ''),
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
           : DateTime.now(),
@@ -88,15 +98,18 @@ class SuratPengajuan {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'siswa_id': siswaId,
-        'jenis': jenis,
-        'tanggal': tanggal,
-        'tanggal_selesai': tanggalSelesai,
-        'keterangan': keterangan,
-        'file_url': fileUrl,
-        'status': status.value,
-        'catatan_guru': catatanGuru,
-        'created_at': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'siswa_id': siswaId,
+    'jenis': jenis,
+    'tanggal': tanggal,
+    'tanggal_selesai': tanggalSelesai,
+    'keterangan': keterangan,
+    'file_url': fileUrl,
+    'status': status.value,
+    'catatan_guru': catatanGuru,
+    'version': version,
+    'reviewed_by': reviewedBy,
+    'reviewed_at': reviewedAt?.toUtc().toIso8601String(),
+    'created_at': createdAt.toIso8601String(),
+  };
 }

@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthException;
 
 import '../../core/constants.dart';
 import '../../core/exceptions.dart';
+import '../../core/safe_log.dart';
 import 'supabase_service.dart';
 
 class PrivateDocumentService {
@@ -110,5 +111,26 @@ class PrivateDocumentService {
           fileOptions: FileOptions(upsert: false, contentType: mime[ext]),
         );
     return path;
+  }
+
+  /// Only clean up newly uploaded objects. Storage policy verifies ownership
+  /// and refuses deletion if any committed record still refers to the object.
+  Future<void> removeUnreferenced(String reference) async {
+    final session = _client.auth.currentSession;
+    if (session == null || session.isExpired) return;
+    try {
+      final path = objectPath(
+        reference,
+        storageBase: Uri.parse(_client.storage.url),
+      );
+      if (!RegExp(
+        r'^[0-9]+/[0-9]+_[a-f0-9]{32}\.(jpg|jpeg|png)$',
+      ).hasMatch(path)) {
+        return;
+      }
+      await _client.storage.from(StorageBuckets.suratKeterangan).remove([path]);
+    } catch (_) {
+      SafeLog.debug('document.unreferenced_cleanup_unavailable');
+    }
   }
 }

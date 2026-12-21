@@ -69,9 +69,15 @@ class _KelasScreenView extends StatelessWidget {
               TextField(
                 controller: logic.searchController,
                 decoration: InputDecoration(
-                  hintText: 'Cari nama siswa...',
-                  hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
-                  prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF2563EB)),
+                  hintText: 'Cari siswa aktif...',
+                  hintStyle: TextStyle(
+                    color: Colors.grey.shade400,
+                    fontSize: 14,
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: Color(0xFF2563EB),
+                  ),
                   suffixIcon: logic.searchController.text.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.cancel_rounded, size: 20),
@@ -88,9 +94,15 @@ class _KelasScreenView extends StatelessWidget {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.8),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF2563EB),
+                      width: 1.8,
+                    ),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   filled: true,
                   fillColor: const Color(0xFFF8FAFC),
                 ),
@@ -103,7 +115,7 @@ class _KelasScreenView extends StatelessWidget {
                 child: Row(
                   children: [
                     _buildFilterChip(
-                      label: 'Semua',
+                      label: 'Semua Aktif',
                       count: logic.totalCount,
                       filterKey: 'all',
                       selectedKey: logic.selectedFilter,
@@ -160,38 +172,38 @@ class _KelasScreenView extends StatelessWidget {
                   child: CircularProgressIndicator(color: Color(0xFF2563EB)),
                 )
               : logic.errorMessage.isNotEmpty
-                  ? _buildErrorState(context, logic)
-                  : RefreshIndicator(
-                      onRefresh: () async => await logic.fetchData(),
-                      color: const Color(0xFF2563EB),
-                      child: logic.filteredList.isEmpty
-                          ? _buildEmptyState(context, logic)
-                          : ListView.builder(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
-                              ),
-                              itemCount: logic.filteredList.length,
-                              itemBuilder: (context, index) {
-                                final item = logic.filteredList[index];
-                                return _SiswaCardItem(
+              ? _buildErrorState(context, logic)
+              : RefreshIndicator(
+                  onRefresh: () async => await logic.fetchData(),
+                  color: const Color(0xFF2563EB),
+                  child: logic.filteredList.isEmpty
+                      ? _buildEmptyState(context, logic)
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          itemCount: logic.filteredList.length,
+                          itemBuilder: (context, index) {
+                            final item = logic.filteredList[index];
+                            return _SiswaCardItem(
                                   key: ValueKey(item.id),
                                   item: item,
                                   index: index + 1,
                                 )
-                                    .animate()
-                                    .fadeIn(
-                                      delay: (40 * (index % 12)).ms,
-                                      duration: 350.ms,
-                                    )
-                                    .slideY(
-                                      begin: 0.1,
-                                      end: 0,
-                                      curve: Curves.easeOutCubic,
-                                    );
-                              },
-                            ),
-                    ),
+                                .animate()
+                                .fadeIn(
+                                  delay: (40 * (index % 12)).ms,
+                                  duration: 350.ms,
+                                )
+                                .slideY(
+                                  begin: 0.1,
+                                  end: 0,
+                                  curve: Curves.easeOutCubic,
+                                );
+                          },
+                        ),
+                ),
         ),
       ],
     );
@@ -282,7 +294,7 @@ class _KelasScreenView extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             const Text(
-              'Tidak ada siswa ditemukan',
+              'Tidak ada siswa aktif ditemukan',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -298,7 +310,8 @@ class _KelasScreenView extends StatelessWidget {
               style: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
             ),
             const SizedBox(height: 16),
-            if (logic.searchController.text.isNotEmpty || logic.selectedFilter != 'all')
+            if (logic.searchController.text.isNotEmpty ||
+                logic.selectedFilter != 'all')
               TextButton.icon(
                 onPressed: () {
                   logic.searchController.clear();
@@ -406,7 +419,10 @@ class _SiswaCardItem extends StatelessWidget {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.grey.shade100,
                           borderRadius: BorderRadius.circular(4),
@@ -439,22 +455,35 @@ class _SiswaCardItem extends StatelessWidget {
                   Row(
                     children: [
                       if (item.jamMasuk != null) ...[
-                        Icon(Icons.access_time_rounded, size: 12, color: Colors.grey.shade600),
+                        Icon(
+                          Icons.access_time_rounded,
+                          size: 12,
+                          color: Colors.grey.shade600,
+                        ),
                         const SizedBox(width: 4),
                         Text(
                           'Masuk: ${item.jamMasuk!.substring(0, 5)} WIB',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade600,
+                          ),
                         ),
                       ] else ...[
                         Text(
                           'ID Siswa: #${item.id}',
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade500,
+                          ),
                         ),
                       ],
                       if (item.fileUrl != null && item.fileUrl!.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.blue.shade50,
                             borderRadius: BorderRadius.circular(4),
@@ -462,10 +491,18 @@ class _SiswaCardItem extends StatelessWidget {
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.attach_file_rounded, size: 10, color: Color(0xFF2563EB)),
+                              Icon(
+                                Icons.attach_file_rounded,
+                                size: 10,
+                                color: Color(0xFF2563EB),
+                              ),
                               Text(
                                 'Ada Surat',
-                                style: TextStyle(fontSize: 9, color: Color(0xFF2563EB), fontWeight: FontWeight.bold),
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  color: Color(0xFF2563EB),
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ],
                           ),
@@ -473,11 +510,16 @@ class _SiswaCardItem extends StatelessWidget {
                       ],
                     ],
                   ),
-                  if (item.keterangan != null && item.keterangan!.trim().isNotEmpty) ...[
+                  if (item.keterangan != null &&
+                      item.keterangan!.trim().isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        Icon(Icons.notes_rounded, size: 11, color: Colors.orange.shade800),
+                        Icon(
+                          Icons.notes_rounded,
+                          size: 11,
+                          color: Colors.orange.shade800,
+                        ),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(

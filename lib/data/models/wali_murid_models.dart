@@ -11,6 +11,7 @@ class ChildProfile {
   final String? waliKelasNama;
   final String? waliKelasNoHp;
   final String? fotoUrl;
+  final String? status;
 
   ChildProfile({
     required this.id,
@@ -21,7 +22,12 @@ class ChildProfile {
     this.waliKelasNama,
     this.waliKelasNoHp,
     this.fotoUrl,
+    this.status,
   });
+
+  /// Unknown or historical status never enables a new attendance/leave request.
+  bool get isActive =>
+      const {'aktif', 'active'}.contains(status?.trim().toLowerCase());
 
   /// Initials for avatar fallback (e.g. "Ahmad Fauzi" -> "AF")
   String get initials {
@@ -43,19 +49,21 @@ class ChildProfile {
       waliKelasNama: json['wali_kelas_nama'] as String?,
       waliKelasNoHp: json['wali_kelas_no_hp'] as String?,
       fotoUrl: json['foto_url'] as String?,
+      status: json['status'] as String?,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'nis': nis,
-        'nama': nama,
-        'kelas_id': kelasId,
-        'nama_kelas': namaKelas,
-        'wali_kelas_nama': waliKelasNama,
-        'wali_kelas_no_hp': waliKelasNoHp,
-        'foto_url': fotoUrl,
-      };
+    'id': id,
+    'nis': nis,
+    'nama': nama,
+    'kelas_id': kelasId,
+    'nama_kelas': namaKelas,
+    'wali_kelas_nama': waliKelasNama,
+    'wali_kelas_no_hp': waliKelasNoHp,
+    'foto_url': fotoUrl,
+    'status': status,
+  };
 
   String serialize() => jsonEncode(toJson());
 
@@ -71,6 +79,7 @@ class ChildProfile {
     String? waliKelasNama,
     String? waliKelasNoHp,
     String? fotoUrl,
+    String? status,
   }) {
     return ChildProfile(
       id: id ?? this.id,
@@ -81,6 +90,7 @@ class ChildProfile {
       waliKelasNama: waliKelasNama ?? this.waliKelasNama,
       waliKelasNoHp: waliKelasNoHp ?? this.waliKelasNoHp,
       fotoUrl: fotoUrl ?? this.fotoUrl,
+      status: status ?? this.status,
     );
   }
 }
@@ -130,7 +140,10 @@ class TodayAttendance {
     );
   }
 
-  factory TodayAttendance.fromJson(Map<String, dynamic> json, {String? targetJamMasuk}) {
+  factory TodayAttendance.fromJson(
+    Map<String, dynamic> json, {
+    String? targetJamMasuk,
+  }) {
     final statusStr = json['status'] as String?;
     final status = AttendanceStatus.fromValue(statusStr);
     final waktuMasuk = json['waktu_masuk'] as String?;
@@ -169,18 +182,18 @@ class TodayAttendance {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'siswa_id': siswaId,
-        'tanggal': tanggal.toIso8601String(),
-        'status': status.value,
-        'waktu_masuk': waktuMasuk,
-        'waktu_pulang': waktuPulang,
-        'keterangan': keterangan,
-        'has_scanned_masuk': hasScannedMasuk,
-        'has_scanned_pulang': hasScannedPulang,
-        'is_late': isLate,
-        'late_minutes': lateMinutes,
-      };
+    'id': id,
+    'siswa_id': siswaId,
+    'tanggal': tanggal.toIso8601String(),
+    'status': status.value,
+    'waktu_masuk': waktuMasuk,
+    'waktu_pulang': waktuPulang,
+    'keterangan': keterangan,
+    'has_scanned_masuk': hasScannedMasuk,
+    'has_scanned_pulang': hasScannedPulang,
+    'is_late': isLate,
+    'late_minutes': lateMinutes,
+  };
 }
 
 /// Model for monthly attendance statistics
@@ -222,8 +235,11 @@ class MonthlyAttendanceStats {
   }
 
   factory MonthlyAttendanceStats.fromJson(Map<String, dynamic> json) {
-    final weeklyList = (json['weekly_trend'] as List<dynamic>?)
-            ?.map((e) => AttendanceChartPoint.fromJson(e as Map<String, dynamic>))
+    final weeklyList =
+        (json['weekly_trend'] as List<dynamic>?)
+            ?.map(
+              (e) => AttendanceChartPoint.fromJson(e as Map<String, dynamic>),
+            )
             .toList() ??
         [];
 
@@ -241,16 +257,16 @@ class MonthlyAttendanceStats {
   }
 
   Map<String, dynamic> toJson() => {
-        'total_hari_sekolah': totalHariSekolah,
-        'total_hadir': totalHadir,
-        'total_terlambat': totalTerlambat,
-        'total_sakit': totalSakit,
-        'total_izin': totalIzin,
-        'total_alfa': totalAlfa,
-        'bulan': bulan,
-        'tahun': tahun,
-        'weekly_trend': weeklyTrend.map((e) => e.toJson()).toList(),
-      };
+    'total_hari_sekolah': totalHariSekolah,
+    'total_hadir': totalHadir,
+    'total_terlambat': totalTerlambat,
+    'total_sakit': totalSakit,
+    'total_izin': totalIzin,
+    'total_alfa': totalAlfa,
+    'bulan': bulan,
+    'tahun': tahun,
+    'weekly_trend': weeklyTrend.map((e) => e.toJson()).toList(),
+  };
 
   /// Total days student attended (including late)
   int get totalKehadiran => totalHadir + totalTerlambat;
@@ -291,11 +307,11 @@ class AttendanceChartPoint {
   }
 
   Map<String, dynamic> toJson() => {
-        'label': label,
-        'percentage': percentage,
-        'hadir': hadir,
-        'total_hari': totalHari,
-      };
+    'label': label,
+    'percentage': percentage,
+    'hadir': hadir,
+    'total_hari': totalHari,
+  };
 }
 
 /// Model for Parent Notification / Announcement Entry
@@ -324,20 +340,24 @@ class WaliNotificationItem {
 
   factory WaliNotificationItem.fromJson(Map<String, dynamic> json) {
     return WaliNotificationItem(
-      id: json['id'] as String? ??
+      id:
+          json['id'] as String? ??
           DateTime.now().millisecondsSinceEpoch.toString(),
-      title: json['title'] as String? ??
+      title:
+          json['title'] as String? ??
           json['judul'] as String? ??
           'Pengumuman Sekolah',
-      message: json['message'] as String? ??
+      message:
+          json['message'] as String? ??
           json['isi'] as String? ??
           json['konten'] as String? ??
           '',
       timestamp: json['timestamp'] != null
           ? DateTime.tryParse(json['timestamp'] as String) ?? DateTime.now()
           : (json['created_at'] != null
-              ? DateTime.tryParse(json['created_at'] as String) ?? DateTime.now()
-              : DateTime.now()),
+                ? DateTime.tryParse(json['created_at'] as String) ??
+                      DateTime.now()
+                : DateTime.now()),
       type: json['type'] as String? ?? 'pengumuman',
       isRead: json['is_read'] as bool? ?? false,
       author: json['author'] as String? ?? json['penulis'] as String?,
@@ -347,14 +367,14 @@ class WaliNotificationItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'message': message,
-        'timestamp': timestamp.toIso8601String(),
-        'type': type,
-        'is_read': isRead,
-        if (author != null) 'author': author,
-        if (category != null) 'category': category,
-        if (data != null) 'data': data,
-      };
+    'id': id,
+    'title': title,
+    'message': message,
+    'timestamp': timestamp.toIso8601String(),
+    'type': type,
+    'is_read': isRead,
+    if (author != null) 'author': author,
+    if (category != null) 'category': category,
+    if (data != null) 'data': data,
+  };
 }

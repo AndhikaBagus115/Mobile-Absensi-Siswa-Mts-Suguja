@@ -634,22 +634,29 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
                     ),
                   ),
                   const SizedBox(width: 14),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Ajukan Surat Izin / Sakit',
-                          style: TextStyle(
+                          _activeChild!.isActive
+                              ? 'Ajukan Surat Izin / Sakit'
+                              : 'Riwayat Surat',
+                          style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: Colors.white,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
-                          'Kirim surat izin/sakit mandiri ke Wali Kelas',
-                          style: TextStyle(fontSize: 11, color: Colors.white70),
+                          _activeChild!.isActive
+                              ? 'Kirim surat izin/sakit mandiri ke Wali Kelas'
+                              : 'Pengajuan baru hanya untuk siswa aktif',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.white70,
+                          ),
                         ),
                       ],
                     ),

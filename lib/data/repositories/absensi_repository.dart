@@ -1,282 +1,105 @@
-import '../../core/safe_log.dart';
-import '../services/private_document_service.dart';
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supabase;
 
 import '../../core/constants.dart';
 import '../../core/exceptions.dart';
+import '../../core/mutation_request.dart';
+import '../../core/safe_log.dart';
 import '../models/models.dart';
+import '../services/private_document_service.dart';
 import '../services/supabase_service.dart';
 
-/// Repository for attendance (absensi) operations
+/// Attendance decisions, timestamps and audit actors belong to the server.
 class AbsensiRepository {
-  final supabase.SupabaseClient _client = supabaseService.client;
+  AbsensiRepository({supabase.SupabaseClient? client})
+    : _client = client ?? supabaseService.client;
 
-  // Cache for class schedules to reduce database queries
-  final Map<int, KelasSchedule> _scheduleCache = {};
+  final supabase.SupabaseClient _client;
+  final _pendingScans = <String, String>{};
+  final _pendingRecords = <String, _PendingAttendance>{};
+  String? _cacheOwner;
+  String? lastError;
 
-  /// Get attendance for a student on a specific date
   Future<Absensi?> getAbsensiByDate({
     required int siswaId,
     required DateTime tanggal,
   }) async {
     try {
-      final tanggalStr = DateFormat('yyyy-MM-dd').format(tanggal);
       final response = await _client
           .from(DbTables.absensi)
           .select()
           .eq(AbsensiColumns.siswaId, siswaId)
-          .eq(AbsensiColumns.tanggal, tanggalStr)
+          .eq(AbsensiColumns.tanggal, DateFormat('yyyy-MM-dd').format(tanggal))
           .maybeSingle();
-
-      if (response == null) return null;
-      return Absensi.fromJson(response);
-    } on supabase.PostgrestException catch (e) {
+      return response == null ? null : Absensi.fromJson(response);
+    } on supabase.PostgrestException catch (error) {
       throw RepositoryException(
-        message: 'Gagal mengambil data absensi: ${e.message}',
-        originalException: e,
+        message: 'Data presensi belum dapat dimuat. Silakan coba lagi.',
+        originalException: error,
       );
     }
   }
 
-  /// Get class schedule with caching
-  Future<KelasSchedule> getKelasSchedule(int kelasId) async {
-    // Check cache first
-    if (_scheduleCache.containsKey(kelasId)) {
-      return _scheduleCache[kelasId]!;
-    }
-
-    try {
-      final response = await _client
-          .from(DbTables.kelas)
-          .select('${KelasColumns.jamMasuk}, ${KelasColumns.jamPulang}')
-          .eq(KelasColumns.id, kelasId)
-          .maybeSingle();
-
-      final schedule = KelasSchedule(
-        kelasId: kelasId,
-        jamMasuk:
-            response?[KelasColumns.jamMasuk] as String? ??
-            Kelas.defaultJamMasuk,
-        jamPulang:
-            response?[KelasColumns.jamPulang] as String? ??
-            Kelas.defaultJamPulang,
-      );
-
-      // Cache the result
-      _scheduleCache[kelasId] = schedule;
-      return schedule;
-    } on supabase.PostgrestException {
-      SafeLog.debug('absensi_repository.error_fetching_schedule');
-      // Return default schedule on error
-      return KelasSchedule(
-        kelasId: kelasId,
-        jamMasuk: Kelas.defaultJamMasuk,
-        jamPulang: Kelas.defaultJamPulang,
+  String _verifiedCacheOwner() {
+    final session = _client.auth.currentSession;
+    if (session == null || session.isExpired) {
+      throw AttendanceException(
+        message: 'Silakan masuk kembali untuk mencatat presensi.',
       );
     }
+    final owner = session.user.id;
+    if (_cacheOwner != owner) {
+      _pendingScans.clear();
+      _pendingRecords.clear();
+      _cacheOwner = owner;
+    }
+    return owner;
   }
 
-  /// Process check-in attendance from QR scan
+  /// One request ID survives an uncertain response so retry cannot become checkout.
+  /// Legacy display arguments never control authorization, status or timing.
   Future<AbsensiResult> processCheckIn({
     required int siswaId,
     String? nis,
     required String namaSiswa,
     required int? kelasId,
+    String? requestId,
   }) async {
-    try {
-      final now = DateTime.now();
-      final todayStr = DateFormat('yyyy-MM-dd').format(now);
-      final jamScanStr = DateFormat('HH:mm:ss').format(now);
-
-      // Get class schedule
-      String jamMasukKelas = Kelas.defaultJamMasuk;
-      if (kelasId != null) {
-        final schedule = await getKelasSchedule(kelasId);
-        jamMasukKelas = schedule.jamMasuk;
-      }
-
-      // Check existing attendance
-      final existingData = await _client
-          .from(DbTables.absensi)
-          .select(
-            '${AbsensiColumns.id}, ${AbsensiColumns.waktuMasuk}, ${AbsensiColumns.waktuPulang}, ${AbsensiColumns.status}',
-          )
-          .eq(AbsensiColumns.siswaId, siswaId)
-          .eq(AbsensiColumns.tanggal, todayStr)
-          .maybeSingle();
-
-      // If student is already marked as Alfa, Sakit, or Izin, reject scanner changes
-      if (existingData != null) {
-        final currentStatus =
-            (existingData[AbsensiColumns.status] as String? ?? '')
-                .toLowerCase();
-        if (currentStatus == 'alfa') {
-          return AbsensiResult(
-            success: false,
-            message: '⛔ STATUS ALFA (Tidak Hadir)\n$namaSiswa',
-            status: AttendanceStatus.alfa,
-            isCheckIn: false,
-          );
-        } else if (currentStatus == 'sakit') {
-          return AbsensiResult(
-            success: false,
-            message: '🏥 STATUS SAKIT (Izin Dokter)\n$namaSiswa',
-            status: AttendanceStatus.sakit,
-            isCheckIn: false,
-          );
-        } else if (currentStatus == 'izin') {
-          return AbsensiResult(
-            success: false,
-            message: '📝 STATUS IZIN (Disetujui)\n$namaSiswa',
-            status: AttendanceStatus.izin,
-            isCheckIn: false,
-          );
-        }
-      }
-
-      final bool isBelumAbsenMasuk =
-          existingData == null ||
-          existingData[AbsensiColumns.waktuMasuk] == null;
-
-      if (isBelumAbsenMasuk) {
-        // === CHECK-IN PROCESS ===
-        final batasWaktuMasuk = DateTime.parse('$todayStr $jamMasukKelas');
-        final isLate = now.isAfter(batasWaktuMasuk);
-        final statusAbsen = isLate
-            ? AttendanceStatus.terlambat
-            : AttendanceStatus.hadir;
-
-        int? lateMinutes;
-        if (isLate) {
-          lateMinutes = now.difference(batasWaktuMasuk).inMinutes;
-        }
-
-        if (existingData != null) {
-          // Update existing record (e.g., from cron job alfa)
-          await _client
-              .from(DbTables.absensi)
-              .update({
-                AbsensiColumns.status: statusAbsen.value,
-                AbsensiColumns.waktuMasuk: jamScanStr,
-                AbsensiColumns.updatedAt: DateTime.now().toIso8601String(),
-              })
-              .eq('id', existingData['id']);
-        } else {
-          // Insert new record
-          await _client.from(DbTables.absensi).insert({
-            AbsensiColumns.siswaId: siswaId,
-            AbsensiColumns.tanggal: todayStr,
-            AbsensiColumns.status: statusAbsen.value,
-            AbsensiColumns.waktuMasuk: jamScanStr,
-            AbsensiColumns.createdAt: DateTime.now().toIso8601String(),
-          });
-        }
-
-        // Notifikasi dikirim otomatis oleh Supabase Edge Function
-        // (trigger dari database webhook — tidak perlu kirim dari sini)
-
-        return AbsensiResult(
-          success: true,
-          message: isLate
-              ? '⚠️ TERLAMBAT $lateMinutes mnt\n$namaSiswa'
-              : '✅ MASUK BERHASIL\n$namaSiswa',
-          status: statusAbsen,
-          isCheckIn: true,
-          lateMinutes: lateMinutes,
-        );
-      } else {
-        // Already checked in, need to process check-out
-        return _processCheckOut(
-          existingData: existingData,
-          siswaId: siswaId,
-          nis: nis,
-          namaSiswa: namaSiswa,
-          kelasId: kelasId,
-          now: now,
-          todayStr: todayStr,
-          jamScanStr: jamScanStr,
-        );
-      }
-    } on supabase.PostgrestException catch (e) {
-      throw AttendanceException(
-        message: 'Gagal memproses absensi: ${e.message}',
-        originalException: e,
-      );
-    }
-  }
-
-  /// Process check-out attendance
-  Future<AbsensiResult> _processCheckOut({
-    required Map<String, dynamic> existingData,
-    required int siswaId,
-    String? nis,
-    required String namaSiswa,
-    required int? kelasId,
-    required DateTime now,
-    required String todayStr,
-    required String jamScanStr,
-  }) async {
-    // Check if already checked out
-    if (existingData[AbsensiColumns.waktuPulang] != null) {
-      return AbsensiResult(
-        success: false,
-        message: '⚠️ Sudah absen pulang sebelumnya\n$namaSiswa',
-        isCheckIn: false,
-      );
-    }
-
-    // Validate minimum time since check-in (prevent double scan)
-    final waktuMasukDb = existingData[AbsensiColumns.waktuMasuk] as String;
-    final dtWaktuMasuk = DateTime.parse('$todayStr $waktuMasukDb');
-    if (now.difference(dtWaktuMasuk).inSeconds < 60) {
-      return AbsensiResult(
-        success: false,
-        message: '⏳ Tunggu sebentar sebelum absen pulang',
-        isCheckIn: false,
-      );
-    }
-
-    // Get class schedule for check-out time validation
-    String jamPulangKelas = Kelas.defaultJamPulang;
-    if (kelasId != null) {
-      final schedule = await getKelasSchedule(kelasId);
-      jamPulangKelas = schedule.jamPulang;
-    }
-
-    final batasWaktuPulang = DateTime.parse('$todayStr $jamPulangKelas');
-    if (now.isBefore(batasWaktuPulang)) {
-      return AbsensiResult(
-        success: false,
-        message:
-            '⛔ Belum jam pulang (${jamPulangKelas.substring(0, 5)})\n$namaSiswa',
-        isCheckIn: false,
-      );
-    }
-
-    // Update check-out
-    await _client
-        .from(DbTables.absensi)
-        .update({
-          AbsensiColumns.waktuPulang: jamScanStr,
-          AbsensiColumns.status: AttendanceStatus.pulang.value,
-          AbsensiColumns.updatedAt: DateTime.now().toIso8601String(),
-        })
-        .eq('id', existingData['id']);
-
-    // Notifikasi dikirim otomatis oleh Supabase Edge Function
-    // (trigger dari database webhook — tidak perlu kirim dari sini)
-
-    return AbsensiResult(
-      success: true,
-      message: '👋 PULANG BERHASIL\n$namaSiswa',
-      status: AttendanceStatus.pulang,
-      isCheckIn: false,
+    final owner = _verifiedCacheOwner();
+    final key = '$owner:$siswaId';
+    final id = _pendingScans.putIfAbsent(
+      key,
+      () => requestId ?? MutationRequest.newId(),
     );
+    try {
+      final response = await _client.rpc(
+        'siab_scan_attendance',
+        params: {'p_siswa_id': siswaId, 'p_request_id': id},
+      );
+      if (_client.auth.currentUser?.id != owner) {
+        throw StateError('Account changed during attendance request.');
+      }
+      final result = AbsensiResult.fromServer(response);
+      _pendingScans.remove(key);
+      return result;
+    } catch (error) {
+      if (MutationRequest.isDefiniteFailure(error)) _pendingScans.remove(key);
+      SafeLog.debug('attendance.scan_failed');
+      throw AttendanceException(
+        message: MutationRequest.errorMessage(
+          error,
+          fallback: 'Presensi belum dapat dipastikan. Silakan scan kembali.',
+        ),
+      );
+    }
   }
 
-  /// Update or insert attendance manually (for teacher validation)
+  /// Upload first, then commit attendance and an optional teacher document in one RPC.
+  /// The legacy actor/time-clearing arguments are ignored; the server sets them.
   Future<bool> upsertAbsensi({
     required int siswaId,
     required DateTime tanggal,
@@ -284,110 +107,109 @@ class AbsensiRepository {
     String? keterangan,
     bool clearWaktuMasuk = false,
     String? updatedBy,
+    File? file,
+    String? requestId,
   }) async {
+    lastError = null;
+    String? key;
+    _PendingAttendance? pending;
+    Completer<bool>? operation;
     try {
-      final tanggalStr = tanggal.toIso8601String().split('T').first;
-      final currentUserId = updatedBy ?? _client.auth.currentUser?.id;
-
-      final data = <String, dynamic>{
-        AbsensiColumns.siswaId: siswaId,
-        AbsensiColumns.tanggal: tanggalStr,
-        AbsensiColumns.status: status.value,
-        AbsensiColumns.keterangan:
-            (keterangan != null && keterangan.trim().isNotEmpty)
-            ? keterangan.trim()
-            : null,
-        if (currentUserId != null && currentUserId.isNotEmpty)
-          AbsensiColumns.updatedBy: currentUserId,
-        AbsensiColumns.updatedAt: DateTime.now().toIso8601String(),
-      };
-
-      // Jika status alfa, sakit, atau izin (atau clearWaktuMasuk == true),
-      // waktu_masuk & waktu_pulang dihapus / diset null
-      if (clearWaktuMasuk ||
-          status == AttendanceStatus.alfa ||
-          status == AttendanceStatus.sakit ||
-          status == AttendanceStatus.izin) {
-        data[AbsensiColumns.waktuMasuk] = null;
-        data[AbsensiColumns.waktuPulang] = null;
+      final owner = _verifiedCacheOwner();
+      final date = DateFormat('yyyy-MM-dd').format(tanggal);
+      final note = keterangan?.trim();
+      if (file != null && !status.requiresDocument) {
+        throw ValidationException(
+          message: 'Lampiran hanya untuk status izin atau sakit.',
+        );
       }
-
-      await _client
-          .from(DbTables.absensi)
-          .upsert(
-            data,
-            onConflict: '${AbsensiColumns.siswaId}, ${AbsensiColumns.tanggal}',
-          );
-
-      return true;
-    } on supabase.PostgrestException {
-      SafeLog.debug('absensi_repository.error_upsert_absensi');
-      return false;
-    }
-  }
-
-  /// Upsert surat keterangan
-  Future<String?> upsertSurat({
-    required int siswaId,
-    required DateTime tanggal,
-    required AttendanceStatus status,
-    required File file,
-  }) async {
-    try {
-      // 1. Upload file
-      final fileUrl = await uploadSuratKeterangan(
-        siswaId: siswaId,
-        tanggal: tanggal,
-        file: file,
+      final metadata = file == null ? null : await file.stat();
+      key = jsonEncode([
+        owner,
+        requestId,
+        siswaId,
+        date,
+        status.value,
+        note?.isEmpty == true ? null : note,
+        file?.path,
+        metadata?.size,
+        metadata?.modified.toUtc().toIso8601String(),
+      ]);
+      pending = _pendingRecords.putIfAbsent(
+        key,
+        () => _PendingAttendance(requestId ?? MutationRequest.newId()),
       );
-      if (fileUrl == null) return null;
-
-      // 2. Upsert to surat table
-      final tanggalStr = tanggal.toIso8601String().split('T').first;
-      final data = {
-        'siswa_id': siswaId,
-        'tanggal': tanggalStr,
-        'jenis': status.value, // 'sakit' or 'izin'
-        'file_url': fileUrl,
-      };
-
-      await _client.from('surat').upsert(data, onConflict: 'siswa_id, tanggal');
-
-      return fileUrl;
-    } catch (e) {
-      SafeLog.debug('absensi_repository.error_upserting_surat');
-      return null;
+      final running = pending.inFlight;
+      if (running != null) return await running;
+      operation = Completer<bool>();
+      pending.inFlight = operation.future;
+      if (file != null && pending.documentPath == null) {
+        pending.documentPath = await PrivateDocumentService(
+          client: _client,
+        ).upload(file: file, siswaId: siswaId);
+      }
+      if (_client.auth.currentUser?.id != owner) {
+        throw StateError('Account changed during attendance request.');
+      }
+      final response = await _client.rpc(
+        'siab_record_attendance',
+        params: {
+          'p_siswa_id': siswaId,
+          'p_tanggal': date,
+          'p_status': status.value,
+          'p_keterangan': note?.isEmpty == true ? null : note,
+          'p_file_path': pending.documentPath,
+          'p_request_id': pending.requestId,
+        },
+      );
+      if (_client.auth.currentUser?.id != owner ||
+          response is! Map ||
+          response['success'] != true ||
+          response['attendance_id'] is! int ||
+          (response['attendance_id'] as int) <= 0 ||
+          response['status'] != status.value ||
+          AbsensiResult.serverTimestamp(response['recorded_at']) == null) {
+        throw const FormatException('Attendance result is not confirmed.');
+      }
+      _pendingRecords.remove(key);
+      operation.complete(true);
+      return true;
+    } catch (error) {
+      if (MutationRequest.isDefiniteFailure(error)) {
+        if (key != null) _pendingRecords.remove(key);
+        if (pending?.documentPath != null) {
+          await PrivateDocumentService(
+            client: _client,
+          ).removeUnreferenced(pending!.documentPath!);
+        }
+      }
+      lastError = error is AppException
+          ? error.message
+          : MutationRequest.errorMessage(
+              error,
+              fallback:
+                  'Penyimpanan belum dapat dipastikan. Silakan coba lagi.',
+            );
+      SafeLog.debug('attendance.manual_update_failed');
+      operation?.complete(false);
+      return false;
+    } finally {
+      if (operation != null) pending?.inFlight = null;
     }
   }
 
-  /// Delete surat keterangan if exists
-  Future<void> deleteSurat({
-    required int siswaId,
-    required DateTime tanggal,
-  }) async {
-    try {
-      final tanggalStr = tanggal.toIso8601String().split('T').first;
-      await _client
-          .from('surat')
-          .delete()
-          .eq('siswa_id', siswaId)
-          .eq('tanggal', tanggalStr);
-    } catch (e) {
-      SafeLog.debug('absensi_repository.error_deleting_surat');
-    }
-  }
-
-  /// Upload letter document to storage
   Future<String?> uploadSuratKeterangan({
     required int siswaId,
     required DateTime tanggal,
     required File file,
-  }) async {
-    return PrivateDocumentService().upload(file: file, siswaId: siswaId);
-  }
+  }) => PrivateDocumentService(
+    client: _client,
+  ).upload(file: file, siswaId: siswaId);
+}
 
-  /// Clear schedule cache (useful after data update)
-  void clearScheduleCache() {
-    _scheduleCache.clear();
-  }
+class _PendingAttendance {
+  _PendingAttendance(this.requestId);
+  final String requestId;
+  String? documentPath;
+  Future<bool>? inFlight;
 }

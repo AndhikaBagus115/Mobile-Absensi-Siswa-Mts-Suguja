@@ -60,7 +60,10 @@ void main() {
         await scenario(tester);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
+        // Drain cache writes in the same fake clock that started them.
+        final cleanup = SecureUserPreferences.clearPrivateCache();
+        await pumpFrames(tester);
+        await cleanup;
       }
     });
   }
@@ -287,6 +290,31 @@ void main() {
       isFalse,
     );
   });
+
+  testApp(
+    'Siswa lulus tetap dapat membaca riwayat tanpa formulir pengajuan baru',
+    (tester) async {
+      backend.role = 'wali_murid';
+      backend.childStatus = 'lulus';
+      await Supabase.instance.client.auth.recoverSession(
+        jsonEncode(backend.session),
+      );
+      await openApp(tester);
+      await pumpUntil(tester, find.byType(WaliDashboardScreen));
+      await pumpUntil(tester, find.text('Riwayat Surat'));
+      expect(find.text('Ajukan Surat Izin / Sakit'), findsNothing);
+      await tapButton(tester, 'Riwayat Surat');
+      expect(find.textContaining('Riwayat Surat'), findsWidgets);
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
+      await tapButton(tester, 'Ajukan Surat');
+      expect(find.text('KIRIM PENGAJUAN SURAT'), findsNothing);
+      expect(find.byType(TextFormField), findsNothing);
+      expect(
+        backend.requests.any((r) => r.url.path.endsWith('/siab_submit_letter')),
+        isFalse,
+      );
+    },
+  );
 
   testApp('Sesi yang ditolak server tidak membuka data privat', (tester) async {
     backend.invalidSession = true;

@@ -530,7 +530,9 @@ class _EditSiswaFormState extends State<_EditSiswaForm> {
                         } else {
                           messenger.showSnackBar(
                             SnackBar(
-                              content: const Text('Gagal menyimpan perubahan.'),
+                              content: Text(
+                                logic.lastError ?? 'Gagal menyimpan perubahan.',
+                              ),
                               backgroundColor: const Color(0xFFEF4444),
                               behavior: SnackBarBehavior.floating,
                               shape: RoundedRectangleBorder(

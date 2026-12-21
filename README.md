@@ -74,6 +74,7 @@ Aplikasi ini terhubung langsung secara *real-time* dengan database Supabase Clou
 * **Per-NIS Smart Debounce**: Menghindari pemindaian ganda untuk siswa yang sama dalam interval waktu tertentu.
 * **Visual & Haptic Feedback**: Animasi laser bergerak, border glowing indikator (hijau untuk hadir, oranye untuk pulang, merah untuk error), serta *haptic vibration*.
 * **Popup Konfirmasi Cepat**: Menampilkan nama siswa, NIS, status, dan waktu scan secara instan tanpa menghentikan kamera.
+* **Keputusan dari Server**: Scan masuk/pulang memakai satu RPC dengan waktu sekolah dari server, penguncian, dan UUID untuk retry. Jam HP tidak menentukan status presensi.
 * **Efisiensi Daya & Baterai**: Fitur *power-save timeout*, kontrol *torch/flashlight*, dan tombol *flip camera* (kamera depan/belakang).
 
 ---
@@ -96,6 +97,7 @@ Aplikasi ini terhubung langsung secara *real-time* dengan database Supabase Clou
   * **Wajib unggah foto** untuk surat sakit (foto surat dokter/kuitansi klinik).
   * Kompresi foto cerdas otomatis sebelum diunggah ke Supabase Storage.
   * Riwayat dan pelacakan status pengajuan (*Menunggu, Disetujui, Ditolak*).
+  * Penyimpanan dan keputusan memakai RPC atomik dengan versi surat, reviewer, serta timestamp server. Penolakan tidak otomatis membuat alfa. Anak nonaktif tetap dapat membaca riwayat.
 
 ---
 
@@ -285,6 +287,8 @@ flutter build apk --debug --no-pub --dart-define-from-file=config/public.json
 APK debug berada di `build/app/outputs/flutter-apk/app-debug.apk`.
 
 Test pada `test/` membuka aplikasi dengan Supabase sintetis, HTTP mock, dan penyimpanan dalam memori. Cakupannya mencakup OTP, penolakan sesi/cache palsu, relasi anak dari server, logout, lampiran privat, dan kontrak push. Tidak diperlukan akun sekolah atau koneksi backend. Test RLS dan Edge Function tersedia pada `supabase/tests/`; petunjuknya ada di [panduan keamanan tahap 2](docs/SECURITY_STAGE_2.md). Hasil lokal belum menggantikan uji API setelah migrasi diterapkan.
+
+Tahap 3 menambah regresi transaksi surat/absensi, waktu server, penolakan siswa nonaktif, retry, dan cleanup lampiran. [Panduan integritas data tahap 3](docs/DATA_INTEGRITY_STAGE_3.md) menjelaskan urutan migrasi **001 → 002 → 003** dan verifikasi staging. Backend belum diterapkan melalui pekerjaan di repository ini.
 
 `android/gradle.properties` menonaktifkan Jetifier karena dependency saat ini sudah AndroidX. Ini menghindari transformasi ulang library Flutter yang sebelumnya kehabisan heap Java; batas heap dan jumlah worker tetap dibatasi untuk mesin dengan RAM terbatas. Evaluasi kembali kebutuhan Jetifier jika menambahkan dependency Android lama.
 
