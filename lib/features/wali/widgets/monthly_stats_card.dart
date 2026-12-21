@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/ui/animated_counter.dart';
 import '../../../core/ui/bouncing_widget.dart';
+import '../../../core/school_clock.dart';
 import '../../../data/models/wali_murid_models.dart';
 import 'attendance_line_chart.dart';
 
@@ -32,198 +33,216 @@ class _MonthlyStatsCardState extends State<MonthlyStatsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final monthName =
-        DateFormat('MMMM yyyy', 'id_ID').format(widget.selectedMonth);
+    final monthName = DateFormat(
+      'MMMM yyyy',
+      'id_ID',
+    ).format(widget.selectedMonth);
     final rate = widget.stats.attendancePercentage;
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Month Header & Navigation
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF3B82F6).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.insights_rounded,
-                        color: Color(0xFF2563EB),
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Rekap & Tren Kehadiran',
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E293B),
-                              letterSpacing: -0.2,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            monthName,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF64748B),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
               ),
-              const SizedBox(width: 8),
-
-              // Month switcher controls
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Month Header & Navigation
               Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildMonthArrow(
-                    icon: Icons.chevron_left_rounded,
-                    onTap: () {
-                      final prev = DateTime(
-                        widget.selectedMonth.year,
-                        widget.selectedMonth.month - 1,
-                        1,
-                      );
-                      widget.onMonthChanged(prev);
-                    },
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: const Color(
+                              0xFF3B82F6,
+                            ).withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.insights_rounded,
+                            color: Color(0xFF2563EB),
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Rekap & Tren Kehadiran',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1E293B),
+                                  letterSpacing: -0.2,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                monthName,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF64748B),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 4),
-                  _buildMonthArrow(
-                    icon: Icons.chevron_right_rounded,
-                    onTap: () {
-                      final next = DateTime(
-                        widget.selectedMonth.year,
-                        widget.selectedMonth.month + 1,
-                        1,
-                      );
-                      final now = DateTime.now();
-                      if (next.year < now.year ||
-                          (next.year == now.year && next.month <= now.month)) {
-                        widget.onMonthChanged(next);
-                      }
-                    },
+                  const SizedBox(width: 8),
+
+                  // Month switcher controls
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildMonthArrow(
+                        icon: Icons.chevron_left_rounded,
+                        onTap: () {
+                          final prev = DateTime(
+                            widget.selectedMonth.year,
+                            widget.selectedMonth.month - 1,
+                            1,
+                          );
+                          widget.onMonthChanged(prev);
+                        },
+                      ),
+                      const SizedBox(width: 4),
+                      _buildMonthArrow(
+                        icon: Icons.chevron_right_rounded,
+                        onTap: () {
+                          final next = DateTime(
+                            widget.selectedMonth.year,
+                            widget.selectedMonth.month + 1,
+                            1,
+                          );
+                          final now = SchoolClock.date();
+                          if (next.year < now.year ||
+                              (next.year == now.year &&
+                                  next.month <= now.month)) {
+                            widget.onMonthChanged(next);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              if (widget.stats.estimatedDays > 0 ||
+                  widget.stats.unknownArrivalDays > 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    '${widget.stats.estimatedDays > 0 ? '${widget.stats.estimatedDays} catatan lama memakai perkiraan jadwal. ' : ''}'
+                    '${widget.stats.unknownArrivalDays > 0 ? '${widget.stats.unknownArrivalDays} catatan pulang belum memiliki klasifikasi keterlambatan.' : ''}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ),
+
+              // View Switcher (Ringkasan vs Grafik Garis)
+              _buildViewModeToggle(),
+              const SizedBox(height: 14),
+
+              // Animated CrossFade for [Summary Ring View] vs [Line Chart View]
+              AnimatedCrossFade(
+                duration: const Duration(milliseconds: 300),
+                crossFadeState: _viewMode == StatsViewMode.summary
+                    ? CrossFadeState.showFirst
+                    : CrossFadeState.showSecond,
+                firstChild: _buildSummaryBanner(rate),
+                secondChild: _buildLineChartSection(),
+              ),
+              const SizedBox(height: 16),
+
+              // Grid of 5 Status Count Chips
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildMetricTile(
+                      title: 'Hadir',
+                      count: widget.stats.totalHadir,
+                      color: const Color(0xFF10B981),
+                      bgColor: const Color(0xFFECFDF5),
+                      icon: Icons.check_circle_outline_rounded,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildMetricTile(
+                      title: 'Telat',
+                      count: widget.stats.totalTerlambat,
+                      color: const Color(0xFFF59E0B),
+                      bgColor: const Color(0xFFFFFBEB),
+                      icon: Icons.access_time_rounded,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildMetricTile(
+                      title: 'Sakit',
+                      count: widget.stats.totalSakit,
+                      color: const Color(0xFF3B82F6),
+                      bgColor: const Color(0xFFEFF6FF),
+                      icon: Icons.medical_services_outlined,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildMetricTile(
+                      title: 'Izin',
+                      count: widget.stats.totalIzin,
+                      color: const Color(0xFF8B5CF6),
+                      bgColor: const Color(0xFFF5F3FF),
+                      icon: Icons.description_outlined,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildMetricTile(
+                      title: 'Alfa',
+                      count: widget.stats.totalAlfa,
+                      color: const Color(0xFFEF4444),
+                      bgColor: const Color(0xFFFEF2F2),
+                      icon: Icons.cancel_outlined,
+                    ),
                   ),
                 ],
               ),
             ],
           ),
-          const SizedBox(height: 16),
-
-          // View Switcher (Ringkasan vs Grafik Garis)
-          _buildViewModeToggle(),
-          const SizedBox(height: 14),
-
-          // Animated CrossFade for [Summary Ring View] vs [Line Chart View]
-          AnimatedCrossFade(
-            duration: const Duration(milliseconds: 300),
-            crossFadeState: _viewMode == StatsViewMode.summary
-                ? CrossFadeState.showFirst
-                : CrossFadeState.showSecond,
-            firstChild: _buildSummaryBanner(rate),
-            secondChild: _buildLineChartSection(),
-          ),
-          const SizedBox(height: 16),
-
-          // Grid of 5 Status Count Chips
-          Row(
-            children: [
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Hadir',
-                  count: widget.stats.totalHadir,
-                  color: const Color(0xFF10B981),
-                  bgColor: const Color(0xFFECFDF5),
-                  icon: Icons.check_circle_outline_rounded,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Telat',
-                  count: widget.stats.totalTerlambat,
-                  color: const Color(0xFFF59E0B),
-                  bgColor: const Color(0xFFFFFBEB),
-                  icon: Icons.access_time_rounded,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Sakit',
-                  count: widget.stats.totalSakit,
-                  color: const Color(0xFF3B82F6),
-                  bgColor: const Color(0xFFEFF6FF),
-                  icon: Icons.medical_services_outlined,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Izin',
-                  count: widget.stats.totalIzin,
-                  color: const Color(0xFF8B5CF6),
-                  bgColor: const Color(0xFFF5F3FF),
-                  icon: Icons.description_outlined,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMetricTile(
-                  title: 'Alfa',
-                  count: widget.stats.totalAlfa,
-                  color: const Color(0xFFEF4444),
-                  bgColor: const Color(0xFFFEF2F2),
-                  icon: Icons.cancel_outlined,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ).animate().fadeIn(duration: 400.ms, delay: 100.ms).slideY(
-          begin: 0.05,
-          end: 0,
-          curve: Curves.easeOutCubic,
-        );
+        )
+        .animate()
+        .fadeIn(duration: 400.ms, delay: 100.ms)
+        .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic);
   }
 
   Widget _buildViewModeToggle() {
@@ -338,8 +357,8 @@ class _MonthlyStatsCardState extends State<MonthlyStatsCard> {
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                           color: _viewMode == StatsViewMode.lineChart
-                            ? const Color(0xFF1E293B)
-                            : const Color(0xFF64748B),
+                              ? const Color(0xFF1E293B)
+                              : const Color(0xFF64748B),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -427,8 +446,11 @@ class _MonthlyStatsCardState extends State<MonthlyStatsCard> {
               const Expanded(
                 child: Row(
                   children: [
-                    Icon(Icons.timeline_rounded,
-                        size: 16, color: Color(0xFF2563EB)),
+                    Icon(
+                      Icons.timeline_rounded,
+                      size: 16,
+                      color: Color(0xFF2563EB),
+                    ),
                     SizedBox(width: 6),
                     Flexible(
                       child: Text(
@@ -447,8 +469,10 @@ class _MonthlyStatsCardState extends State<MonthlyStatsCard> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2.5,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF2563EB).withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(6),
@@ -490,11 +514,7 @@ class _MonthlyStatsCardState extends State<MonthlyStatsCard> {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: const Color(0xFFE2E8F0)),
         ),
-        child: Icon(
-          icon,
-          size: 20,
-          color: const Color(0xFF334155),
-        ),
+        child: Icon(icon, size: 20, color: const Color(0xFF334155)),
       ),
     );
   }
@@ -511,10 +531,7 @@ class _MonthlyStatsCardState extends State<MonthlyStatsCard> {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: color.withValues(alpha: 0.25),
-          width: 1,
-        ),
+        border: Border.all(color: color.withValues(alpha: 0.25), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

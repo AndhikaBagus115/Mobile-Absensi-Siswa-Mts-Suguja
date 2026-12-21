@@ -28,6 +28,8 @@ class TestBackend {
   bool denyDocuments = false;
   bool rejectPush = false;
   String childStatus = 'aktif';
+  List<Map<String, dynamic>>? linkedChildren;
+  Future<http.Response> Function(http.Request)? attendanceResponder;
 
   late final http.Client client = MockClient(_respond);
 
@@ -87,9 +89,13 @@ class TestBackend {
     }
     if (request.method == 'POST' && path == '/rest/v1/rpc/siab_my_children') {
       return role == 'wali_murid' && !denyChildren
-          ? _json(request, [
-              {...child, 'status': childStatus},
-            ])
+          ? _json(
+              request,
+              linkedChildren ??
+                  [
+                    {...child, 'status': childStatus},
+                  ],
+            )
           : _json(request, {
               'code': '42501',
               'message': 'Permission denied',
@@ -136,6 +142,9 @@ class TestBackend {
       ]);
     }
     if (request.method != 'GET') return _unexpected(request);
+    if (path == '/rest/v1/absensi' && attendanceResponder != null) {
+      return attendanceResponder!(request);
+    }
     final List<Map<String, dynamic>> rows;
     switch (path) {
       case '/rest/v1/guru':

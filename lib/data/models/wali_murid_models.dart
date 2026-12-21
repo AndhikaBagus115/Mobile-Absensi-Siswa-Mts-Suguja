@@ -1,5 +1,6 @@
 import 'dart:convert';
 import '../../core/constants.dart';
+import '../../core/school_clock.dart';
 
 /// Model representing a child (student) linked to a parent's device
 class ChildProfile {
@@ -108,6 +109,10 @@ class TodayAttendance {
   final bool hasScannedPulang;
   final bool isLate;
   final int? lateMinutes;
+  final bool latenessKnown;
+  final bool lateEstimated;
+  final String? source;
+  final DateTime? fetchedAt;
 
   TodayAttendance({
     this.id,
@@ -121,6 +126,10 @@ class TodayAttendance {
     this.hasScannedPulang = false,
     this.isLate = false,
     this.lateMinutes,
+    this.latenessKnown = true,
+    this.lateEstimated = false,
+    this.source,
+    this.fetchedAt,
   });
 
   /// Whether there is an actual attendance record saved in database today
@@ -128,12 +137,23 @@ class TodayAttendance {
   bool get isAlfa => status == AttendanceStatus.alfa && hasRecord;
   bool get isSakit => status == AttendanceStatus.sakit && hasRecord;
   bool get isIzin => status == AttendanceStatus.izin && hasRecord;
+  bool get isManualPresence =>
+      hasRecord &&
+      !hasScannedMasuk &&
+      !hasScannedPulang &&
+      (status == AttendanceStatus.hadir ||
+          status == AttendanceStatus.terlambat);
 
-  factory TodayAttendance.empty(int siswaId) {
+  factory TodayAttendance.empty(
+    int siswaId, {
+    DateTime? date,
+    DateTime? fetchedAt,
+  }) {
     return TodayAttendance(
       id: null,
       siswaId: siswaId,
-      tanggal: DateTime.now(),
+      tanggal: date ?? SchoolClock.date(),
+      fetchedAt: fetchedAt,
       status: AttendanceStatus.alfa,
       hasScannedMasuk: false,
       hasScannedPulang: false,
@@ -149,18 +169,29 @@ class TodayAttendance {
     final waktuMasuk = json['waktu_masuk'] as String?;
     final waktuPulang = json['waktu_pulang'] as String?;
 
-    bool isLate = status == AttendanceStatus.terlambat;
-    int? lateMinutes;
+    final savedLate = json['is_late'] as bool?;
+    bool isLate = savedLate ?? status == AttendanceStatus.terlambat;
+    int? lateMinutes = (json['late_minutes'] as num?)?.toInt();
+    bool known =
+        json['lateness_known'] as bool? ??
+        (savedLate != null || status != AttendanceStatus.pulang);
+    bool estimated = json['late_estimated'] == true;
 
-    if (waktuMasuk != null && targetJamMasuk != null) {
+    if (savedLate == null &&
+        waktuMasuk != null &&
+        targetJamMasuk != null &&
+        !status.isAbsent) {
       try {
         final todayStr = json['tanggal'] as String? ?? '';
         final masukDt = DateTime.parse('$todayStr $waktuMasuk');
         final targetDt = DateTime.parse('$todayStr $targetJamMasuk');
-        if (masukDt.isAfter(targetDt)) {
-          isLate = true;
-          lateMinutes = masukDt.difference(targetDt).inMinutes;
-        }
+        isLate =
+            masukDt.isAfter(targetDt) || status == AttendanceStatus.terlambat;
+        lateMinutes = isLate
+            ? masukDt.difference(targetDt).inMinutes.clamp(0, 1440)
+            : 0;
+        known = true;
+        estimated = true;
       } catch (_) {}
     }
 
@@ -168,8 +199,8 @@ class TodayAttendance {
       id: json['id'] as int?,
       siswaId: json['siswa_id'] as int? ?? 0,
       tanggal: json['tanggal'] != null
-          ? DateTime.tryParse(json['tanggal'] as String) ?? DateTime.now()
-          : DateTime.now(),
+          ? DateTime.parse(json['tanggal'] as String)
+          : throw const FormatException('Missing attendance date'),
       status: status,
       waktuMasuk: waktuMasuk,
       waktuPulang: waktuPulang,
@@ -178,6 +209,10 @@ class TodayAttendance {
       hasScannedPulang: waktuPulang != null,
       isLate: isLate,
       lateMinutes: lateMinutes,
+      latenessKnown: known,
+      lateEstimated: estimated,
+      source: json['source'] as String?,
+      fetchedAt: DateTime.tryParse(json['fetched_at']?.toString() ?? ''),
     );
   }
 
@@ -193,6 +228,10 @@ class TodayAttendance {
     'has_scanned_pulang': hasScannedPulang,
     'is_late': isLate,
     'late_minutes': lateMinutes,
+    'lateness_known': latenessKnown,
+    'late_estimated': lateEstimated,
+    'source': source,
+    'fetched_at': fetchedAt?.toUtc().toIso8601String(),
   };
 }
 
@@ -207,6 +246,9 @@ class MonthlyAttendanceStats {
   final int bulan;
   final int tahun;
   final List<AttendanceChartPoint> weeklyTrend;
+  final DateTime? fetchedAt;
+  final int estimatedDays;
+  final int unknownArrivalDays;
 
   MonthlyAttendanceStats({
     required this.totalHariSekolah,
@@ -218,6 +260,9 @@ class MonthlyAttendanceStats {
     required this.bulan,
     required this.tahun,
     this.weeklyTrend = const [],
+    this.fetchedAt,
+    this.estimatedDays = 0,
+    this.unknownArrivalDays = 0,
   });
 
   factory MonthlyAttendanceStats.empty(int bulan, int tahun) {
@@ -253,6 +298,9 @@ class MonthlyAttendanceStats {
       bulan: json['bulan'] as int? ?? DateTime.now().month,
       tahun: json['tahun'] as int? ?? DateTime.now().year,
       weeklyTrend: weeklyList,
+      fetchedAt: DateTime.tryParse(json['fetched_at']?.toString() ?? ''),
+      estimatedDays: json['estimated_days'] as int? ?? 0,
+      unknownArrivalDays: json['unknown_arrival_days'] as int? ?? 0,
     );
   }
 
@@ -266,6 +314,9 @@ class MonthlyAttendanceStats {
     'bulan': bulan,
     'tahun': tahun,
     'weekly_trend': weeklyTrend.map((e) => e.toJson()).toList(),
+    'fetched_at': fetchedAt?.toUtc().toIso8601String(),
+    'estimated_days': estimatedDays,
+    'unknown_arrival_days': unknownArrivalDays,
   };
 
   /// Total days student attended (including late)
