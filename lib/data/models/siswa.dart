@@ -50,17 +50,17 @@ class Siswa {
 
   /// Convert Siswa to JSON for sending to Supabase
   Map<String, dynamic> toJson() => {
-        SiswaColumns.id: id,
-        SiswaColumns.nis: nis,
-        SiswaColumns.nama: nama,
-        SiswaColumns.status: status.value,
-        SiswaColumns.kelasId: kelasId,
-        SiswaColumns.email: email,
-        SiswaColumns.noHp: noHp,
-        SiswaColumns.alamat: alamat,
-        SiswaColumns.createdAt: createdAt.toIso8601String(),
-        SiswaColumns.updatedAt: updatedAt?.toIso8601String(),
-      };
+    SiswaColumns.id: id,
+    SiswaColumns.nis: nis,
+    SiswaColumns.nama: nama,
+    SiswaColumns.status: status.value,
+    SiswaColumns.kelasId: kelasId,
+    SiswaColumns.email: email,
+    SiswaColumns.noHp: noHp,
+    SiswaColumns.alamat: alamat,
+    SiswaColumns.createdAt: createdAt.toIso8601String(),
+    SiswaColumns.updatedAt: updatedAt?.toIso8601String(),
+  };
 
   /// Create a copy of this Siswa with some fields replaced
   Siswa copyWith({
@@ -112,6 +112,7 @@ class SiswaWithAbsensi {
   final String? jamPulang;
   final String? fileUrl;
   final String? keterangan;
+  final bool? isLate;
 
   SiswaWithAbsensi({
     required this.id,
@@ -122,6 +123,7 @@ class SiswaWithAbsensi {
     this.jamPulang,
     this.fileUrl,
     this.keterangan,
+    this.isLate,
   });
 
   factory SiswaWithAbsensi.fromJson(Map<String, dynamic> json) {
@@ -134,12 +136,19 @@ class SiswaWithAbsensi {
       jamPulang: json['jam_pulang'] as String?,
       fileUrl: json['file_url'] as String?,
       keterangan: json['keterangan'] as String?,
+      isLate: json['is_late'] as bool?,
     );
   }
 
   /// Get attendance status as enum
   AttendanceStatus get attendanceStatus =>
       AttendanceStatus.fromValue(statusAbsensi);
+
+  bool get arrivedLate =>
+      statusAbsensi == 'terlambat' ||
+      ({'hadir', 'pulang'}.contains(statusAbsensi) && isLate == true);
+  bool get arrivedPresent =>
+      {'hadir', 'pulang'}.contains(statusAbsensi) && !arrivedLate;
 
   /// Check if student has checked in today
   bool get hasCheckedIn => jamMasuk != null;
@@ -156,6 +165,7 @@ class SiswaWithAbsensi {
     String? jamPulang,
     String? fileUrl,
     String? keterangan,
+    bool? isLate,
   }) {
     return SiswaWithAbsensi(
       id: id ?? this.id,
@@ -166,6 +176,7 @@ class SiswaWithAbsensi {
       jamPulang: jamPulang ?? this.jamPulang,
       fileUrl: fileUrl ?? this.fileUrl,
       keterangan: keterangan ?? this.keterangan,
+      isLate: isLate ?? this.isLate,
     );
   }
 

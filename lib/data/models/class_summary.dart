@@ -8,6 +8,7 @@ class ClassSummary {
   final int izin;
   final int alfa;
   final int pulang;
+  final int pulangTerlambat;
 
   ClassSummary({
     required this.namaKelas,
@@ -18,6 +19,7 @@ class ClassSummary {
     required this.izin,
     required this.alfa,
     this.pulang = 0,
+    this.pulangTerlambat = 0,
   });
 
   factory ClassSummary.fromJson(Map<String, dynamic> json) {
@@ -30,11 +32,13 @@ class ClassSummary {
       izin: json['izin'] as int? ?? 0,
       alfa: json['alfa'] as int? ?? 0,
       pulang: json['pulang'] as int? ?? 0,
+      pulangTerlambat: json['pulang_terlambat'] as int? ?? 0,
     );
   }
 
   /// Total students present (hadir + terlambat + pulang)
-  int get totalPresent => hadir + terlambat + pulang;
+  int get onTimeCount => hadir + pulang - pulangTerlambat;
+  int get totalPresent => onTimeCount + terlambat;
 
   /// Total students absent
   int get totalAbsent => sakit + izin + alfa;
@@ -46,15 +50,16 @@ class ClassSummary {
   }
 
   Map<String, dynamic> toJson() => {
-        'nama_kelas': namaKelas,
-        'total_siswa': totalSiswa,
-        'hadir': hadir,
-        'terlambat': terlambat,
-        'sakit': sakit,
-        'izin': izin,
-        'alfa': alfa,
-        'pulang': pulang,
-      };
+    'nama_kelas': namaKelas,
+    'total_siswa': totalSiswa,
+    'hadir': hadir,
+    'terlambat': terlambat,
+    'sakit': sakit,
+    'izin': izin,
+    'alfa': alfa,
+    'pulang': pulang,
+    'pulang_terlambat': pulangTerlambat,
+  };
 
   @override
   String toString() =>

@@ -1,10 +1,12 @@
-import '../../core/safe_log.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
+import '../../core/school_clock.dart';
+import '../../data/services/supabase_service.dart';
+import 'package:intl/intl.dart';
 import '../../core/ui/bouncing_widget.dart';
 import '../../data/models/wali_murid_models.dart';
 import '../../data/repositories/wali_repository.dart';
@@ -35,7 +37,17 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
 
   TodayAttendance? _todayAttendance;
   MonthlyAttendanceStats? _monthlyStats;
-  DateTime _selectedMonth = DateTime.now();
+  DateTime _selectedMonth = SchoolClock.date();
+  DateTime _scopeDate = SchoolClock.date();
+  int _generation = 0;
+  (int, int, int, String)? _requestScope;
+  Future<void>? _request;
+  bool _refreshing = false;
+  bool _dailyStale = false;
+  bool _monthlyStale = false;
+  final Set<int> _unlinkedChildren = {};
+  String? _dailyError;
+  String? _monthlyError;
   int _unreadNotifCount = 0;
 
   bool _isLoading = true;
@@ -52,6 +64,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _stopAutoRefresh();
+    _generation++;
     super.dispose();
   }
 
@@ -90,150 +103,232 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
     try {
       final children = await waliStorageService.getSavedChildren();
       final active = await waliStorageService.getActiveChild();
-
+      if (!mounted) return;
       if (children.isEmpty) {
-        // No children linked, redirect to login
-        if (mounted) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const LoginScreen()),
-          );
-        }
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+        );
         return;
       }
-
-      // Sync OneSignal session & tags for linked children
-      waliStorageService.syncOneSignalTags(children).catchError((_) {});
-
-      final targetChild = active ?? children.first;
-
-      // 1. Instant Cache Load (Zero-delay perceptual load)
-      final cachedAtt = await waliStorageService.getCachedTodayAttendance(
-        targetChild.id,
-      );
-      final cachedStats = await waliStorageService.getCachedMonthlyStats(
-        targetChild.id,
-        _selectedMonth.month,
-        _selectedMonth.year,
-      );
-
+      final child = active ?? children.first;
       setState(() {
         _children = children;
-        _activeChild = targetChild;
-        _todayAttendance = cachedAtt;
-        _monthlyStats = cachedStats;
-        _isLoading = (cachedAtt == null && cachedStats == null);
+        _activeChild = child;
+        _isLoading = false;
       });
-
-      if (_activeChild != null) {
-        await _fetchChildData(_activeChild!);
-      }
-      _startAutoRefresh();
-    } catch (e) {
-      SafeLog.debug(
-        'wali_dashboard_screen.walidashboard_error_loading_initial_data',
-      );
-    } finally {
+      await _fetchChildData(child);
+      if (mounted) _startAutoRefresh();
+    } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
+  /// A refresh for the same scope shares its running request. A new child,
+  /// month or school day invalidates previous responses before any await.
   Future<void> _fetchChildData(
     ChildProfile child, {
     bool isBackground = false,
+  }) {
+    if (!mounted || _activeChild?.id != child.id) return Future.value();
+    final day = SchoolClock.date();
+    final month = _selectedMonth.month;
+    final year = _selectedMonth.year;
+    final scope = (child.id, month, year, SchoolClock.key(day));
+    if (_requestScope == scope && _request != null) return _request!;
+    final token = ++_generation;
+    final owner = supabaseService.currentUserId;
+    bool current() =>
+        mounted &&
+        token == _generation &&
+        owner != null &&
+        supabaseService.currentUserId == owner;
+    setState(() {
+      if (SchoolClock.key(_scopeDate) != scope.$4) _todayAttendance = null;
+      _scopeDate = day;
+      _refreshing = true;
+      _dailyError = null;
+      _monthlyError = null;
+    });
+    _requestScope = scope;
+    final request = _loadScope(
+      child,
+      day,
+      month,
+      year,
+      current,
+      isBackground: isBackground,
+    );
+    _request = request;
+    return request.whenComplete(() {
+      if (!current()) return;
+      _request = null;
+      setState(() => _refreshing = false);
+    });
+  }
+
+  Future<void> _loadScope(
+    ChildProfile child,
+    DateTime day,
+    int month,
+    int year,
+    bool Function() current, {
+    required bool isBackground,
   }) async {
-    try {
-      final profileFuture = isBackground
-          ? Future<ChildProfile?>.value(null)
-          : _waliRepository.getChildProfileById(child.id);
-      final unreadFuture = _waliRepository.getUnreadNotificationCount(child);
-      final todayFuture = _waliRepository.getTodayAttendance(
+    if (!isBackground || _unlinkedChildren.contains(child.id)) {
+      final cachedToday = await waliStorageService.getCachedTodayAttendance(
         child.id,
-        kelasId: child.kelasId,
       );
-      final statsFuture = _waliRepository.getMonthlyAttendanceStats(
-        siswaId: child.id,
-        month: _selectedMonth.month,
-        year: _selectedMonth.year,
+      final cachedMonth = await waliStorageService.getCachedMonthlyStats(
+        child.id,
+        month,
+        year,
       );
-
-      final results = await Future.wait([
-        todayFuture,
-        statsFuture,
-        profileFuture,
-        unreadFuture,
-      ]);
-
-      final freshToday = results[0] as TodayAttendance;
-      final freshStats = results[1] as MonthlyAttendanceStats;
-
-      // Cache fresh data locally
-      unawaited(waliStorageService.cacheTodayAttendance(child.id, freshToday));
-      unawaited(
-        waliStorageService.cacheMonthlyStats(
-          child.id,
-          _selectedMonth.month,
-          _selectedMonth.year,
-          freshStats,
-        ),
-      );
-
-      if (mounted) {
-        final freshProfile = results[2] as ChildProfile?;
-        if (freshProfile != null) {
-          await waliStorageService.saveChild(
-            freshProfile,
-            makeActive: (_activeChild?.id == freshProfile.id),
-          );
-          final updatedChildren = await waliStorageService.getSavedChildren();
+      if (!current()) return;
+      setState(() {
+        if (!_unlinkedChildren.contains(child.id) &&
+            _todayAttendance == null &&
+            cachedToday != null) {
+          _todayAttendance = cachedToday;
+          _dailyStale = true;
+        }
+        if (!_unlinkedChildren.contains(child.id) &&
+            _monthlyStats == null &&
+            cachedMonth != null) {
+          _monthlyStats = cachedMonth;
+          _monthlyStale = true;
+        }
+      });
+      try {
+        final profile = await _waliRepository.getChildProfileById(child.id);
+        if (!current()) return;
+        if (profile == null) {
+          _unlinkedChildren.add(child.id);
           setState(() {
-            _children = updatedChildren;
-            if (_activeChild?.id == freshProfile.id) {
-              _activeChild = freshProfile;
-            }
+            _todayAttendance = null;
+            _monthlyStats = null;
+            _dailyError = _monthlyError =
+                'Akses anak tidak tersedia. Hubungi admin sekolah.';
+          });
+          return;
+        }
+        _unlinkedChildren.remove(child.id);
+        setState(() {
+          _activeChild = profile;
+          _children = _children
+              .map((item) => item.id == profile.id ? profile : item)
+              .toList();
+        });
+      } catch (_) {
+        if (!current()) return;
+        if (_unlinkedChildren.contains(child.id)) {
+          setState(
+            () => _dailyError = _monthlyError =
+                'Akses anak belum dapat diverifikasi.',
+          );
+          return;
+        }
+        // Network failure does not invalidate an already verified cached profile.
+      }
+    }
+    if (!current()) return;
+    Future<void> loadDaily() async {
+      try {
+        final fresh = await _waliRepository.getTodayAttendance(
+          child.id,
+          date: day,
+        );
+        if (!current() ||
+            SchoolClock.key(SchoolClock.date()) != SchoolClock.key(day)) {
+          return;
+        }
+        setState(() {
+          _todayAttendance = fresh;
+          _dailyStale = false;
+        });
+        await waliStorageService.cacheTodayAttendance(child.id, fresh);
+      } catch (_) {
+        if (current()) {
+          setState(() {
+            _dailyStale = _todayAttendance != null;
+            _dailyError = 'Presensi hari ini belum dapat dimuat.';
           });
         }
-
-        setState(() {
-          _todayAttendance = freshToday;
-          _monthlyStats = freshStats;
-          _unreadNotifCount = results[3] as int? ?? 0;
-        });
       }
-    } catch (e) {
-      SafeLog.debug(
-        'wali_dashboard_screen.walidashboard_error_fetching_child_data',
-      );
     }
+
+    Future<void> loadMonthly() async {
+      try {
+        final fresh = await _waliRepository.getMonthlyAttendanceStats(
+          siswaId: child.id,
+          month: month,
+          year: year,
+        );
+        if (!current()) return;
+        setState(() {
+          _monthlyStats = fresh;
+          _monthlyStale = false;
+        });
+        await waliStorageService.cacheMonthlyStats(
+          child.id,
+          month,
+          year,
+          fresh,
+        );
+      } catch (_) {
+        if (current()) {
+          setState(() {
+            _monthlyStale = _monthlyStats != null;
+            _monthlyError = 'Rekap bulan ini belum dapat dimuat.';
+          });
+        }
+      }
+    }
+
+    Future<void> updateUnread() async {
+      final count = await _waliRepository.getUnreadNotificationCount(child);
+      if (current()) setState(() => _unreadNotifCount = count);
+    }
+
+    await Future.wait([loadDaily(), loadMonthly(), updateUnread()]);
   }
 
   Future<void> _handleChildSwitch(ChildProfile newChild) async {
-    if (_activeChild?.id == newChild.id) return;
+    if (!mounted || _activeChild?.id == newChild.id) return;
     HapticFeedback.selectionClick();
-
-    // Instant Cache Load for selected child
-    final cachedAtt = await waliStorageService.getCachedTodayAttendance(
-      newChild.id,
-    );
-    final cachedStats = await waliStorageService.getCachedMonthlyStats(
-      newChild.id,
-      _selectedMonth.month,
-      _selectedMonth.year,
-    );
-
+    _generation++;
+    _request = null;
     setState(() {
       _activeChild = newChild;
-      _todayAttendance = cachedAtt;
-      _monthlyStats = cachedStats;
+      _todayAttendance = null;
+      _monthlyStats = null;
+      _unreadNotifCount = 0;
+      _dailyStale = _monthlyStale = false;
     });
-
-    await waliStorageService.setActiveChildId(newChild.id);
+    // Persist the selection immediately. The data loader independently guards
+    // results against a subsequent selection.
+    unawaited(waliStorageService.setActiveChildId(newChild.id));
     await _fetchChildData(newChild);
   }
 
+  void _handleMonthSwitch(DateTime newMonth) {
+    if (_activeChild == null ||
+        (newMonth.month == _selectedMonth.month &&
+            newMonth.year == _selectedMonth.year)) {
+      return;
+    }
+    _generation++;
+    _request = null;
+    setState(() {
+      _selectedMonth = newMonth;
+      _monthlyStats = null;
+      _monthlyStale = false;
+    });
+    _fetchChildData(_activeChild!);
+  }
+
   Future<void> _handleRefresh() async {
-    if (_activeChild == null) return;
-    await _fetchChildData(_activeChild!);
+    if (_activeChild != null) await _fetchChildData(_activeChild!);
   }
 
   void _handleAddChild() {
@@ -241,21 +336,9 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
       context,
       onChildAdded: (newChild) async {
         final updatedList = await waliStorageService.getSavedChildren();
-        setState(() {
-          _children = updatedList;
-          _activeChild = newChild;
-        });
-        await _fetchChildData(newChild);
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Berhasil menghubungkan ananda ${newChild.nama}'),
-              backgroundColor: const Color(0xFF10B981),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
+        if (!mounted) return;
+        setState(() => _children = updatedList);
+        await _handleChildSwitch(newChild);
       },
     );
   }
@@ -302,6 +385,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
 
   Future<void> _openWhatsApp(String? phone, String namaSiswa) async {
     String? targetPhone = phone;
+    final childId = _activeChild?.id;
 
     // If phone is null or empty, attempt an instant live refresh
     if ((targetPhone == null || targetPhone.isEmpty) && _activeChild != null) {
@@ -309,16 +393,15 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
         final fresh = await _waliRepository.getChildProfileById(
           _activeChild!.id,
         );
+        if (!mounted || _activeChild?.id != childId) return;
         if (fresh != null) {
-          await waliStorageService.saveChild(fresh, makeActive: true);
-          if (mounted) {
-            setState(() => _activeChild = fresh);
-          }
+          setState(() => _activeChild = fresh);
           targetPhone = fresh.waliKelasNoHp;
         }
       } catch (_) {}
     }
 
+    if (!mounted || _activeChild?.id != childId) return;
     if (targetPhone == null || targetPhone.isEmpty) {
       if (!mounted) return;
       final waliName = _activeChild?.waliKelasNama;
@@ -359,6 +442,13 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
       backgroundColor: const Color(0xFFF8FAFC),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
+          : _activeChild == null
+          ? Center(
+              child: TextButton(
+                onPressed: _loadInitialData,
+                child: const Text('Muat ulang profil anak'),
+              ),
+            )
           : RefreshIndicator(
               onRefresh: _handleRefresh,
               color: const Color(0xFF2563EB),
@@ -379,6 +469,11 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
                         ),
 
                         // 2. Live Today Attendance Status Card
+                        _freshnessLabel(
+                          _todayAttendance?.fetchedAt,
+                          _dailyStale,
+                          _dailyError,
+                        ),
                         if (_todayAttendance != null && _activeChild != null)
                           LiveAttendanceCard(
                             attendance: _todayAttendance!,
@@ -386,25 +481,28 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
                             onRefresh: _handleRefresh,
                           )
                         else
-                          _buildLoadingCard(),
+                          _buildLoadingCard(error: _dailyError),
 
                         // 3. Quick Action Navigation Bar
                         _buildQuickActionsBar(),
 
                         // 4. Monthly Attendance Summary Card
+                        _freshnessLabel(
+                          _monthlyStats?.fetchedAt,
+                          _monthlyStale,
+                          _monthlyError,
+                        ),
                         if (_monthlyStats != null)
                           MonthlyStatsCard(
                             stats: _monthlyStats!,
                             selectedMonth: _selectedMonth,
-                            onMonthChanged: (newMonth) {
-                              setState(() => _selectedMonth = newMonth);
-                              if (_activeChild != null) {
-                                _fetchChildData(_activeChild!);
-                              }
-                            },
+                            onMonthChanged: _handleMonthSwitch,
                           )
                         else
-                          _buildLoadingCard(),
+                          _buildLoadingCard(
+                            error: _monthlyError,
+                            isMonthly: true,
+                          ),
 
                         const SizedBox(height: 32),
                       ],
@@ -880,16 +978,95 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
     );
   }
 
-  Widget _buildLoadingCard() {
+  Widget _freshnessLabel(DateTime? fetchedAt, bool stale, String? error) {
+    if (fetchedAt == null && !stale && error == null) {
+      return const SizedBox.shrink();
+    }
+    final timestamp = fetchedAt == null
+        ? 'Waktu pembaruan tidak tersedia'
+        : '${DateFormat('dd MMM HH:mm', 'id_ID').format(SchoolClock.asWib(fetchedAt))} WIB';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              stale ? 'Data terakhir $timestamp' : 'Diperbarui $timestamp',
+              style: TextStyle(
+                fontSize: 12,
+                color: stale
+                    ? const Color(0xFF92400E)
+                    : const Color(0xFF475569),
+              ),
+            ),
+          ),
+          if (error != null)
+            TextButton(
+              onPressed: _refreshing ? null : _handleRefresh,
+              child: const Text('Coba lagi'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadingCard({String? error, bool isMonthly = false}) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      height: 160,
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
-      child: const Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
+      child: Column(
+        children: [
+          if (isMonthly)
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => _handleMonthSwitch(
+                    DateTime(_selectedMonth.year, _selectedMonth.month - 1),
+                  ),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: Text(
+                    DateFormat('MMMM yyyy', 'id_ID').format(_selectedMonth),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                IconButton(
+                  onPressed:
+                      DateTime(
+                        _selectedMonth.year,
+                        _selectedMonth.month + 1,
+                      ).isAfter(SchoolClock.date())
+                      ? null
+                      : () => _handleMonthSwitch(
+                          DateTime(
+                            _selectedMonth.year,
+                            _selectedMonth.month + 1,
+                          ),
+                        ),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+          if (_refreshing)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            )
+          else ...[
+            Text(error ?? 'Data belum tersedia.', textAlign: TextAlign.center),
+            TextButton(
+              onPressed: _handleRefresh,
+              child: const Text('Coba lagi'),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

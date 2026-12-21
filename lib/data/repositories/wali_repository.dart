@@ -1,5 +1,5 @@
 import '../../core/safe_log.dart';
-import 'package:intl/intl.dart';
+import '../../core/school_clock.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthException;
 
 import '../../core/constants.dart';
@@ -52,185 +52,134 @@ class WaliRepository {
     return null;
   }
 
-  /// Get today's attendance status for a student
+  /// Only a successful empty response means the student has no record that day.
   Future<TodayAttendance> getTodayAttendance(
     int siswaId, {
     int? kelasId,
+    DateTime? date,
   }) async {
+    final selectedDate = date ?? SchoolClock.date();
+    final day = SchoolClock.key(selectedDate);
     try {
-      final now = DateTime.now();
-      final todayStr = DateFormat('yyyy-MM-dd').format(now);
-
-      // Get target class schedule
-      String targetJamMasuk = Kelas.defaultJamMasuk;
-      if (kelasId != null) {
-        try {
-          final kelasRes = await _client
-              .from(DbTables.kelas)
-              .select('${KelasColumns.jamMasuk}, ${KelasColumns.jamPulang}')
-              .eq(KelasColumns.id, kelasId)
-              .maybeSingle();
-          if (kelasRes != null && kelasRes[KelasColumns.jamMasuk] != null) {
-            targetJamMasuk = kelasRes[KelasColumns.jamMasuk] as String;
-          }
-        } catch (_) {}
-      }
-
       final response = await _client
           .from(DbTables.absensi)
           .select(
-            '${AbsensiColumns.id}, ${AbsensiColumns.siswaId}, ${AbsensiColumns.tanggal}, ${AbsensiColumns.status}, ${AbsensiColumns.waktuMasuk}, ${AbsensiColumns.waktuPulang}, ${AbsensiColumns.keterangan}',
+            'id,siswa_id,tanggal,status,waktu_masuk,waktu_pulang,keterangan,is_late,late_minutes,late_estimated,source',
           )
           .eq(AbsensiColumns.siswaId, siswaId)
-          .eq(AbsensiColumns.tanggal, todayStr)
+          .eq(AbsensiColumns.tanggal, day)
           .maybeSingle();
-
+      final fetched = DateTime.now().toUtc();
       if (response == null) {
-        return TodayAttendance.empty(siswaId);
+        return TodayAttendance.empty(
+          siswaId,
+          date: selectedDate,
+          fetchedAt: fetched,
+        );
       }
-
-      return TodayAttendance.fromJson(response, targetJamMasuk: targetJamMasuk);
-    } on PostgrestException {
-      SafeLog.debug('wali_repository.walirepo_error_fetching_today_attendance');
-      return TodayAttendance.empty(siswaId);
+      if (response['siswa_id'] != siswaId ||
+          response['tanggal'] != day ||
+          !AttendanceStatus.values.any(
+            (status) => status.value == response['status'],
+          )) {
+        throw const FormatException('Mismatched attendance record');
+      }
+      return TodayAttendance.fromJson({
+        ...response,
+        'fetched_at': fetched.toIso8601String(),
+      });
+    } catch (_) {
+      SafeLog.debug('wali_repository.today_unavailable');
+      throw RepositoryException(
+        message: 'Presensi hari ini belum dapat dimuat.',
+      );
     }
   }
 
-  /// Get monthly attendance statistics for a student
+  /// Count arrivals separately from checkout, using the stored classification.
   Future<MonthlyAttendanceStats> getMonthlyAttendanceStats({
     required int siswaId,
     required int month,
     required int year,
   }) async {
+    if (month < 1 || month > 12) throw ArgumentError('Invalid month');
+    final start = DateTime.utc(year, month);
+    final end = DateTime.utc(year, month + 1, 0);
     try {
-      final monthStr = month.toString().padLeft(2, '0');
-      final daysInMonth = DateTime(year, month + 1, 0).day;
-      final startDate = '$year-$monthStr-01';
-      final endDate =
-          '$year-$monthStr-${daysInMonth.toString().padLeft(2, '0')}';
-
-      final response = await _client
+      final records = await _client
           .from(DbTables.absensi)
-          .select('${AbsensiColumns.status}, ${AbsensiColumns.tanggal}')
+          .select('siswa_id,status,tanggal,is_late,late_minutes,late_estimated')
           .eq(AbsensiColumns.siswaId, siswaId)
-          .gte(AbsensiColumns.tanggal, startDate)
-          .lte(AbsensiColumns.tanggal, endDate);
-
-      int hadir = 0;
-      int terlambat = 0;
-      int sakit = 0;
-      int izin = 0;
-      int alfa = 0;
-
-      final records = response as List;
-      for (final raw in records) {
-        final item = raw as Map<String, dynamic>;
-        final status = AttendanceStatus.fromValue(
-          item[AbsensiColumns.status] as String?,
+          .gte(AbsensiColumns.tanggal, SchoolClock.key(start))
+          .lte(AbsensiColumns.tanggal, SchoolClock.key(end));
+      final counts = <AttendanceStatus, int>{};
+      final weeks = List.generate((end.day + 6) ~/ 7, (_) => [0, 0]);
+      final seen = <String>{};
+      int estimated = 0;
+      int unknown = 0;
+      for (final item in records) {
+        final rawDate = item['tanggal'] as String;
+        final day = DateTime.parse(rawDate);
+        final statuses = AttendanceStatus.values.where(
+          (status) => status.value == item['status'],
         );
-
-        switch (status) {
-          case AttendanceStatus.hadir:
-          case AttendanceStatus.pulang:
-            hadir++;
-            break;
-          case AttendanceStatus.terlambat:
-            terlambat++;
-            break;
-          case AttendanceStatus.sakit:
-            sakit++;
-            break;
-          case AttendanceStatus.izin:
-            izin++;
-            break;
-          case AttendanceStatus.alfa:
-            alfa++;
-            break;
+        if (item['siswa_id'] != siswaId ||
+            day.month != month ||
+            day.year != year ||
+            !seen.add(rawDate) ||
+            statuses.isEmpty) {
+          throw const FormatException('Mismatched monthly attendance record');
         }
+        final status = statuses.first;
+        final present = status.isPresent || status.isLate;
+        final late = present && (item['is_late'] == true || status.isLate);
+        final category = present
+            ? (late ? AttendanceStatus.terlambat : AttendanceStatus.hadir)
+            : status;
+        counts.update(category, (count) => count + 1, ifAbsent: () => 1);
+        if (present && item['late_estimated'] == true) estimated++;
+        if (status == AttendanceStatus.pulang && item['is_late'] == null) {
+          unknown++;
+        }
+        final week = weeks[(day.day - 1) ~/ 7];
+        week[1]++;
+        if (present) week[0]++;
       }
-
-      // Estimate total school days up to current date in this month (Mon - Sat)
-      final now = DateTime.now();
-      final isCurrentMonth = now.year == year && now.month == month;
-      final maxDay = isCurrentMonth ? now.day : daysInMonth;
-
-      int schoolDays = 0;
-      for (int d = 1; d <= maxDay; d++) {
-        final date = DateTime(year, month, d);
-        if (date.weekday != DateTime.sunday) {
-          schoolDays++;
-        }
-      }
-
-      if (schoolDays == 0) schoolDays = records.isNotEmpty ? records.length : 1;
-
-      // Calculate Weekly Trend for Line Chart (Weeks 1 to 4/5)
-      final List<AttendanceChartPoint> weeklyTrend = [];
-      final weekRanges = [
-        (1, 7, 'Mgg 1'),
-        (8, 14, 'Mgg 2'),
-        (15, 21, 'Mgg 3'),
-        (22, 28, 'Mgg 4'),
-        if (daysInMonth > 28) (29, daysInMonth, 'Mgg 5'),
-      ];
-
-      for (final range in weekRanges) {
-        final startDay = range.$1;
-        final endDay = range.$2;
-        final label = range.$3;
-
-        // Count attended and total recorded in this week window
-        int weekAttended = 0;
-        int weekRecorded = 0;
-        for (final raw in records) {
-          final item = raw as Map<String, dynamic>;
-          final tglStr = item[AbsensiColumns.tanggal] as String? ?? '';
-          final tglParts = tglStr.split('-');
-          if (tglParts.length == 3) {
-            final day = int.tryParse(tglParts[2]) ?? 0;
-            if (day >= startDay && day <= endDay) {
-              final status = AttendanceStatus.fromValue(
-                item[AbsensiColumns.status] as String?,
-              );
-              weekRecorded++;
-              if (status.isPresent || status.isLate) {
-                weekAttended++;
-              }
-            }
-          }
-        }
-
-        double pct = 0.0;
-        if (weekRecorded > 0) {
-          pct = ((weekAttended / weekRecorded) * 100).clamp(0.0, 100.0);
-        } else {
-          pct = 0.0;
-        }
-
-        weeklyTrend.add(
-          AttendanceChartPoint(
-            label: label,
-            percentage: pct,
-            hadir: weekAttended,
-            totalHari: weekRecorded,
-          ),
-        );
-      }
-
+      final now = SchoolClock.date();
+      final maxDay = start.isAfter(now)
+          ? 0
+          : (end.isAfter(now) ? now.day : end.day);
+      final schoolDays = List.generate(
+        maxDay,
+        (i) => DateTime.utc(year, month, i + 1),
+      ).where((d) => d.weekday != DateTime.sunday).length;
       return MonthlyAttendanceStats(
         totalHariSekolah: schoolDays,
-        totalHadir: hadir,
-        totalTerlambat: terlambat,
-        totalSakit: sakit,
-        totalIzin: izin,
-        totalAlfa: alfa,
+        totalHadir: counts[AttendanceStatus.hadir] ?? 0,
+        totalTerlambat: counts[AttendanceStatus.terlambat] ?? 0,
+        totalSakit: counts[AttendanceStatus.sakit] ?? 0,
+        totalIzin: counts[AttendanceStatus.izin] ?? 0,
+        totalAlfa: counts[AttendanceStatus.alfa] ?? 0,
         bulan: month,
         tahun: year,
-        weeklyTrend: weeklyTrend,
+        fetchedAt: DateTime.now().toUtc(),
+        estimatedDays: estimated,
+        unknownArrivalDays: unknown,
+        weeklyTrend: [
+          for (var i = 0; i < weeks.length; i++)
+            AttendanceChartPoint(
+              label: 'Mgg ${i + 1}',
+              percentage: weeks[i][1] == 0
+                  ? 0
+                  : weeks[i][0] / weeks[i][1] * 100,
+              hadir: weeks[i][0],
+              totalHari: weeks[i][1],
+            ),
+        ],
       );
-    } on PostgrestException {
-      SafeLog.debug('wali_repository.walirepo_error_fetching_monthly_stats');
-      return MonthlyAttendanceStats.empty(month, year);
+    } catch (_) {
+      SafeLog.debug('wali_repository.monthly_unavailable');
+      throw RepositoryException(message: 'Rekap kehadiran belum dapat dimuat.');
     }
   }
 
@@ -258,7 +207,9 @@ class WaliRepository {
       return (response as List).map((json) => Absensi.fromJson(json)).toList();
     } on PostgrestException {
       SafeLog.debug('wali_repository.walirepo_error_fetching_history');
-      return [];
+      throw RepositoryException(
+        message: 'Riwayat presensi belum dapat dimuat.',
+      );
     }
   }
 

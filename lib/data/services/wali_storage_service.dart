@@ -1,5 +1,6 @@
 import '../../core/safe_log.dart';
 import 'dart:convert';
+import '../../core/school_clock.dart';
 import 'secure_storage_service.dart';
 import 'supabase_service.dart';
 
@@ -281,11 +282,22 @@ class WaliStorageService {
   /// Cache today's attendance data for instant offline view
   Future<void> cacheTodayAttendance(int childId, TodayAttendance data) async {
     try {
+      if (data.siswaId != childId ||
+          SchoolClock.key(data.tanggal) !=
+              SchoolClock.key(SchoolClock.date())) {
+        return;
+      }
       final prefs = await SecureUserPreferences.getInstance();
-      await prefs.setString(
-        '$_prefixTodayAttendance$childId',
-        jsonEncode(data.toJson()),
-      );
+      final key =
+          '$_prefixTodayAttendance${childId}_${SchoolClock.key(data.tanggal)}';
+      for (final old in prefs.getKeys().where(
+        (k) =>
+            k == '$_prefixTodayAttendance$childId' ||
+            k.startsWith('$_prefixTodayAttendance${childId}_'),
+      )) {
+        if (old != key) await prefs.remove(old);
+      }
+      await prefs.setString(key, jsonEncode(data.toJson()));
     } catch (_) {}
   }
 
@@ -293,10 +305,14 @@ class WaliStorageService {
   Future<TodayAttendance?> getCachedTodayAttendance(int childId) async {
     try {
       final prefs = await SecureUserPreferences.getInstance();
-      final str = prefs.getString('$_prefixTodayAttendance$childId');
+      final day = SchoolClock.key(SchoolClock.date());
+      final str = prefs.getString('$_prefixTodayAttendance${childId}_$day');
       if (str == null || str.isEmpty) return null;
       final map = jsonDecode(str) as Map<String, dynamic>;
-      return TodayAttendance.fromJson(map);
+      final record = TodayAttendance.fromJson(map);
+      return record.siswaId == childId && SchoolClock.key(record.tanggal) == day
+          ? record
+          : null;
     } catch (_) {
       return null;
     }
@@ -310,11 +326,17 @@ class WaliStorageService {
     MonthlyAttendanceStats stats,
   ) async {
     try {
+      if (stats.bulan != month || stats.tahun != year) return;
       final prefs = await SecureUserPreferences.getInstance();
-      await prefs.setString(
-        '$_prefixMonthlyStats${childId}_${month}_$year',
-        jsonEncode(stats.toJson()),
-      );
+      final key = '$_prefixMonthlyStats${childId}_${month}_${year}_v2';
+      final previous = prefs.getString(key);
+      if (previous != null && stats.fetchedAt != null) {
+        final saved = MonthlyAttendanceStats.fromJson(
+          jsonDecode(previous) as Map<String, dynamic>,
+        );
+        if (saved.fetchedAt?.isAfter(stats.fetchedAt!) == true) return;
+      }
+      await prefs.setString(key, jsonEncode(stats.toJson()));
     } catch (_) {}
   }
 
@@ -327,11 +349,12 @@ class WaliStorageService {
     try {
       final prefs = await SecureUserPreferences.getInstance();
       final str = prefs.getString(
-        '$_prefixMonthlyStats${childId}_${month}_$year',
+        '$_prefixMonthlyStats${childId}_${month}_${year}_v2',
       );
       if (str == null || str.isEmpty) return null;
       final map = jsonDecode(str) as Map<String, dynamic>;
-      return MonthlyAttendanceStats.fromJson(map);
+      final stats = MonthlyAttendanceStats.fromJson(map);
+      return stats.bulan == month && stats.tahun == year ? stats : null;
     } catch (_) {
       return null;
     }

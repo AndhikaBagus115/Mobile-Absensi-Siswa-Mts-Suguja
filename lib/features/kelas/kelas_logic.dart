@@ -71,9 +71,9 @@ class KelasLogic extends ChangeNotifier {
 
       final status = s.statusAbsensi?.toLowerCase();
       if (selectedFilter == 'hadir') {
-        return status == 'hadir' || status == 'pulang';
+        return s.arrivedPresent;
       } else if (selectedFilter == 'terlambat') {
-        return status == 'terlambat';
+        return s.arrivedLate;
       } else if (selectedFilter == 'sakit_izin') {
         return status == 'sakit' || status == 'izin';
       } else if (selectedFilter == 'alfa') {
@@ -89,11 +89,8 @@ class KelasLogic extends ChangeNotifier {
 
   // Count Getters for quick badges
   int get totalCount => _originalList.length;
-  int get hadirCount => _originalList
-      .where((s) => s.statusAbsensi == 'hadir' || s.statusAbsensi == 'pulang')
-      .length;
-  int get terlambatCount =>
-      _originalList.where((s) => s.statusAbsensi == 'terlambat').length;
+  int get hadirCount => _originalList.where((s) => s.arrivedPresent).length;
+  int get terlambatCount => _originalList.where((s) => s.arrivedLate).length;
   int get sakitIzinCount => _originalList
       .where((s) => s.statusAbsensi == 'sakit' || s.statusAbsensi == 'izin')
       .length;
@@ -144,7 +141,7 @@ class KelasLogic extends ChangeNotifier {
     if (st == 'sakit') return 'Sakit';
     if (st == 'izin') return 'Izin';
     if (st == 'alfa') return 'Alfa';
-    if (st == 'pulang') return 'Pulang';
+    if (st == 'pulang') return item.arrivedLate ? 'Pulang (Telat)' : 'Pulang';
     return item.statusAbsensi!.toUpperCase();
   }
 
