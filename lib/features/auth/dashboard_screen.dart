@@ -130,12 +130,19 @@ class _DashboardViewState extends State<_DashboardView>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.cloud_off_rounded, size: 64, color: Color(0xFFEF4444)),
+                const Icon(
+                  Icons.cloud_off_rounded,
+                  size: 64,
+                  color: Color(0xFFEF4444),
+                ),
                 const SizedBox(height: 16),
                 Text(
                   logic.errorMessage,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Color(0xFF334155), fontSize: 15),
+                  style: const TextStyle(
+                    color: Color(0xFF334155),
+                    fontSize: 15,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 ElevatedButton.icon(
@@ -233,17 +240,18 @@ class _DashboardViewState extends State<_DashboardView>
                   ? NetworkImage(logic.guruProfile!.displayAvatarUrl!)
                   : null,
               child: logic.guruProfile?.displayAvatarUrl == null
-                  ? const Icon(Icons.person_rounded,
-                      size: 16, color: Color(0xFF2563EB))
+                  ? const Icon(
+                      Icons.person_rounded,
+                      size: 16,
+                      color: Color(0xFF2563EB),
+                    )
                   : null,
             ),
             tooltip: 'Profil Saya',
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const ProfilGuruScreen(),
-                ),
+                MaterialPageRoute(builder: (_) => const ProfilGuruScreen()),
               ).then((_) => logic.loadDashboard());
             },
           ),
@@ -270,7 +278,10 @@ class _DashboardViewState extends State<_DashboardView>
               onRefresh: logic.loadDashboard,
               color: const Color(0xFF2563EB),
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 16,
+                ),
                 children: [
                   // Greeting & Date Header
                   _buildHeaderGreeting(logic.guruProfile?.nama),
@@ -278,10 +289,10 @@ class _DashboardViewState extends State<_DashboardView>
 
                   // Hero Attendance Ring Card
                   _AttendanceHeroCard(
-                    rate: logic.attendanceRate,
-                    totalHadir: logic.totalHadir,
-                    totalSiswa: logic.totalSiswa,
-                  )
+                        rate: logic.attendanceRate,
+                        totalHadir: logic.totalHadir,
+                        totalSiswa: logic.totalSiswa,
+                      )
                       .animate()
                       .fadeIn(duration: 400.ms)
                       .slideY(begin: 0.1, end: 0),
@@ -300,7 +311,9 @@ class _DashboardViewState extends State<_DashboardView>
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 14),
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(18),
@@ -313,7 +326,9 @@ class _DashboardViewState extends State<_DashboardView>
                         boxShadow: [
                           BoxShadow(
                             color: logic.pendingSuratCount > 0
-                                ? const Color(0xFF6366F1).withValues(alpha: 0.08)
+                                ? const Color(
+                                    0xFF6366F1,
+                                  ).withValues(alpha: 0.08)
                                 : Colors.black.withValues(alpha: 0.03),
                             blurRadius: 10,
                             offset: const Offset(0, 2),
@@ -329,7 +344,10 @@ class _DashboardViewState extends State<_DashboardView>
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
                                   gradient: const LinearGradient(
-                                    colors: [Color(0xFF8B5CF6), Color(0xFF6366F1)],
+                                    colors: [
+                                      Color(0xFF8B5CF6),
+                                      Color(0xFF6366F1),
+                                    ],
                                   ),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -349,7 +367,10 @@ class _DashboardViewState extends State<_DashboardView>
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFEF4444),
                                       shape: BoxShape.circle,
-                                      border: Border.all(color: Colors.white, width: 2),
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 2,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -378,10 +399,14 @@ class _DashboardViewState extends State<_DashboardView>
                                       const SizedBox(width: 6),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
-                                            horizontal: 7, vertical: 2),
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFFEF4444),
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: Text(
                                           '${logic.pendingSuratCount} Menunggu',
@@ -468,11 +493,18 @@ class _DashboardViewState extends State<_DashboardView>
                       ),
                       child: const Column(
                         children: [
-                          Icon(Icons.school_outlined, size: 48, color: Colors.grey),
+                          Icon(
+                            Icons.school_outlined,
+                            size: 48,
+                            color: Colors.grey,
+                          ),
                           SizedBox(height: 12),
                           Text(
                             'Belum ada kelas yang diajar.',
-                            style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
+                            style: TextStyle(
+                              color: Color(0xFF64748B),
+                              fontSize: 14,
+                            ),
                           ),
                         ],
                       ),
@@ -482,14 +514,11 @@ class _DashboardViewState extends State<_DashboardView>
                       final index = entry.key;
                       final data = entry.value;
                       return _ClassSummaryCard(
-                        data: data,
-                        onTap: () => _openKelasDirectly(data.namaKelas),
-                      )
-                          .animate()
-                          .fadeIn(
-                            delay: (100 * index).ms,
-                            duration: 400.ms,
+                            data: data,
+                            onTap: () => _openKelasDirectly(data.namaKelas),
                           )
+                          .animate()
+                          .fadeIn(delay: (100 * index).ms, duration: 400.ms)
                           .slideY(begin: 0.15, end: 0);
                     }),
                   const SizedBox(height: 20),
@@ -545,7 +574,11 @@ class _DashboardViewState extends State<_DashboardView>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.calendar_today_rounded, size: 13, color: Color(0xFF64748B)),
+                const Icon(
+                  Icons.calendar_today_rounded,
+                  size: 13,
+                  color: Color(0xFF64748B),
+                ),
                 const SizedBox(width: 6),
                 Text(
                   dateStr,
@@ -574,9 +607,7 @@ class _DashboardViewState extends State<_DashboardView>
               Navigator.pop(context); // close drawer
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const ProfilGuruScreen(),
-                ),
+                MaterialPageRoute(builder: (_) => const ProfilGuruScreen()),
               ).then((_) => logic.loadDashboard());
             },
             child: Container(
@@ -584,10 +615,7 @@ class _DashboardViewState extends State<_DashboardView>
               padding: const EdgeInsets.fromLTRB(20, 50, 20, 24),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [
-                    Color(0xFF1E3A8A),
-                    Color(0xFF2563EB),
-                  ],
+                  colors: [Color(0xFF1E3A8A), Color(0xFF2563EB)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -603,12 +631,16 @@ class _DashboardViewState extends State<_DashboardView>
                     child: CircleAvatar(
                       radius: 28,
                       backgroundColor: Colors.blue.shade50,
-                      backgroundImage: logic.guruProfile?.displayAvatarUrl != null
+                      backgroundImage:
+                          logic.guruProfile?.displayAvatarUrl != null
                           ? NetworkImage(logic.guruProfile!.displayAvatarUrl!)
                           : null,
                       child: logic.guruProfile?.displayAvatarUrl == null
-                          ? const Icon(Icons.person_rounded,
-                              size: 32, color: Color(0xFF2563EB))
+                          ? const Icon(
+                              Icons.person_rounded,
+                              size: 32,
+                              color: Color(0xFF2563EB),
+                            )
                           : null,
                     ),
                   ),
@@ -649,8 +681,10 @@ class _DashboardViewState extends State<_DashboardView>
             ),
           ),
           ListTile(
-            leading:
-                const Icon(Icons.dashboard_rounded, color: Color(0xFF2563EB)),
+            leading: const Icon(
+              Icons.dashboard_rounded,
+              color: Color(0xFF2563EB),
+            ),
             title: const Text(
               'Dashboard Utama',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -660,8 +694,10 @@ class _DashboardViewState extends State<_DashboardView>
             onTap: _onHomeSelected,
           ),
           ListTile(
-            leading: const Icon(Icons.account_circle_rounded,
-                color: Color(0xFF0284C7)),
+            leading: const Icon(
+              Icons.account_circle_rounded,
+              color: Color(0xFF0284C7),
+            ),
             title: const Text(
               'Profil & Akun Saya',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -670,15 +706,15 @@ class _DashboardViewState extends State<_DashboardView>
               Navigator.pop(context); // close drawer
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const ProfilGuruScreen(),
-                ),
+                MaterialPageRoute(builder: (_) => const ProfilGuruScreen()),
               ).then((_) => logic.loadDashboard());
             },
           ),
           ListTile(
-            leading: const Icon(Icons.mark_email_read_rounded,
-                color: Color(0xFF8B5CF6)),
+            leading: const Icon(
+              Icons.mark_email_read_rounded,
+              color: Color(0xFF8B5CF6),
+            ),
             title: const Text(
               'Persetujuan Izin / Sakit',
               style: TextStyle(fontWeight: FontWeight.w600),
@@ -686,7 +722,9 @@ class _DashboardViewState extends State<_DashboardView>
             trailing: logic.pendingSuratCount > 0
                 ? Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 2.5),
+                      horizontal: 8,
+                      vertical: 2.5,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xFFEF4444),
                       borderRadius: BorderRadius.circular(12),
@@ -735,24 +773,39 @@ class _DashboardViewState extends State<_DashboardView>
               padding: EdgeInsets.zero,
               children: logic.kelasDiampu.entries.map((entry) {
                 return ExpansionTile(
-                  leading: const Icon(Icons.folder_open_rounded, color: Color(0xFF3B82F6)),
+                  leading: const Icon(
+                    Icons.folder_open_rounded,
+                    color: Color(0xFF3B82F6),
+                  ),
                   title: Text(
                     entry.key,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
                   ),
                   children: entry.value.map((kelasName) {
                     final isSelected = _selectedKelas == kelasName;
                     return ListTile(
-                      contentPadding: const EdgeInsets.only(left: 48, right: 16),
+                      contentPadding: const EdgeInsets.only(
+                        left: 48,
+                        right: 16,
+                      ),
                       leading: Icon(
                         Icons.chevron_right_rounded,
-                        color: isSelected ? const Color(0xFF2563EB) : Colors.grey,
+                        color: isSelected
+                            ? const Color(0xFF2563EB)
+                            : Colors.grey,
                       ),
                       title: Text(
                         kelasName,
                         style: TextStyle(
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                          color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF334155),
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          color: isSelected
+                              ? const Color(0xFF2563EB)
+                              : const Color(0xFF334155),
                         ),
                       ),
                       selected: isSelected,
@@ -769,7 +822,10 @@ class _DashboardViewState extends State<_DashboardView>
             leading: const Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
             title: const Text(
               'Keluar Akun',
-              style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: Color(0xFFEF4444),
+                fontWeight: FontWeight.w600,
+              ),
             ),
             onTap: () async {
               final navigator = Navigator.of(context);
@@ -839,7 +895,10 @@ class _AttendanceHeroCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(8),
@@ -856,7 +915,7 @@ class _AttendanceHeroCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Total Kehadiran Siswa',
+                  'Kehadiran Siswa Aktif',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 18,
@@ -866,12 +925,9 @@ class _AttendanceHeroCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   totalSiswa > 0
-                      ? '$totalHadir dari $totalSiswa siswa hadir hari ini'
-                      : 'Akumulasi kehadiran siswa hari ini',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                  ),
+                      ? '$totalHadir dari $totalSiswa siswa aktif hadir hari ini'
+                      : 'Akumulasi kehadiran siswa aktif hari ini',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
                 ),
               ],
             ),
@@ -941,7 +997,7 @@ class _ClassSummaryCard extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${data.totalSiswa} Siswa Terdaftar',
+                            '${data.totalSiswa} Siswa Aktif',
                             style: const TextStyle(
                               fontSize: 12,
                               color: Color(0xFF64748B),
@@ -978,11 +1034,36 @@ class _ClassSummaryCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _StatItem('Hadir', data.hadir + data.pulang, const Color(0xFF10B981), Icons.check_circle_outline_rounded),
-                  _StatItem('Telat', data.terlambat, const Color(0xFFF59E0B), Icons.schedule_rounded),
-                  _StatItem('Sakit', data.sakit, const Color(0xFF3B82F6), Icons.healing_rounded),
-                  _StatItem('Izin', data.izin, const Color(0xFF8B5CF6), Icons.assignment_outlined),
-                  _StatItem('Alfa', data.alfa, const Color(0xFFEF4444), Icons.cancel_outlined),
+                  _StatItem(
+                    'Hadir',
+                    data.hadir + data.pulang,
+                    const Color(0xFF10B981),
+                    Icons.check_circle_outline_rounded,
+                  ),
+                  _StatItem(
+                    'Telat',
+                    data.terlambat,
+                    const Color(0xFFF59E0B),
+                    Icons.schedule_rounded,
+                  ),
+                  _StatItem(
+                    'Sakit',
+                    data.sakit,
+                    const Color(0xFF3B82F6),
+                    Icons.healing_rounded,
+                  ),
+                  _StatItem(
+                    'Izin',
+                    data.izin,
+                    const Color(0xFF8B5CF6),
+                    Icons.assignment_outlined,
+                  ),
+                  _StatItem(
+                    'Alfa',
+                    data.alfa,
+                    const Color(0xFFEF4444),
+                    Icons.cancel_outlined,
+                  ),
                 ],
               ),
             ],

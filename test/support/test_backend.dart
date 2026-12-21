@@ -14,6 +14,7 @@ class TestBackend {
     'nama': 'Anak Uji',
     'kelas_id': 999999,
     'nama_kelas': 'Kelas Uji',
+    'status': 'aktif',
   };
 
   final requests = <http.Request>[];
@@ -26,6 +27,7 @@ class TestBackend {
   bool rejectOtp = false;
   bool denyDocuments = false;
   bool rejectPush = false;
+  String childStatus = 'aktif';
 
   late final http.Client client = MockClient(_respond);
 
@@ -85,7 +87,9 @@ class TestBackend {
     }
     if (request.method == 'POST' && path == '/rest/v1/rpc/siab_my_children') {
       return role == 'wali_murid' && !denyChildren
-          ? _json(request, [child])
+          ? _json(request, [
+              {...child, 'status': childStatus},
+            ])
           : _json(request, {
               'code': '42501',
               'message': 'Permission denied',

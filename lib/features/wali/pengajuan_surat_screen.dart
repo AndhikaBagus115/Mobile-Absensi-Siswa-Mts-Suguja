@@ -43,7 +43,11 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(
+      length: 2,
+      initialIndex: widget.child.isActive ? 0 : 1,
+      vsync: this,
+    );
     _loadHistory();
   }
 
@@ -108,6 +112,7 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
   }
 
   Future<void> _submitForm() async {
+    if (_isSubmitting || !widget.child.isActive) return;
     if (!_formKey.currentState!.validate()) return;
 
     // Untuk pengajuan Sakit, wajib melampirkan foto surat dokter / bukti
@@ -244,6 +249,17 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
   }
 
   Widget _buildFormTab() {
+    if (!widget.child.isActive) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Pengajuan baru hanya tersedia untuk siswa aktif. Riwayat surat tetap dapat dibaca.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
     final tglMulaiStr = DateFormat(
       'EEEE, d MMMM yyyy',
       'id_ID',
