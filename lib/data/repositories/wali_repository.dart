@@ -213,13 +213,55 @@ class WaliRepository {
     }
   }
 
-  /// Get announcement & broadcast notifications for child from Supabase & local inbox
+  /// Get committed attendance/letter events, announcements and local broadcasts.
   Future<List<WaliNotificationItem>> getNotificationsForChild(
     ChildProfile child,
   ) async {
     final readIds = await waliStorageService.getReadNotificationIds();
     final List<WaliNotificationItem> items = [];
     final Set<String> processedIds = {};
+
+    // The server verifies the currently signed-in parent's relationship to the
+    // selected child. It returns events independently of push delivery success.
+    try {
+      final events = await _client.rpc(
+        'siab_child_push_inbox',
+        params: {'p_siswa_id': child.id},
+      );
+      if (events is! List) {
+        throw const FormatException('Invalid notification inbox');
+      }
+      for (final event in events) {
+        if (event is! Map ||
+            event['siswa_id'] != child.id ||
+            !{'attendance', 'letter_decision'}.contains(event['event_type']) ||
+            event['event_id'] is! String ||
+            !RegExp(r'^[a-f0-9-]{36}$').hasMatch(event['event_id'] as String)) {
+          throw const FormatException('Invalid notification event');
+        }
+        final timestamp = DateTime.parse(event['created_at'] as String);
+        final id = 'event_${event['event_id']}';
+        if (!processedIds.add(id)) continue;
+        final letter = event['event_type'] == 'letter_decision';
+        items.add(
+          WaliNotificationItem(
+            id: id,
+            title: letter ? 'Keputusan surat tersedia' : 'Presensi diperbarui',
+            message: letter
+                ? 'Buka riwayat pengajuan untuk melihat keputusan guru.'
+                : 'Buka dasbor ananda untuk melihat informasi presensi terbaru.',
+            timestamp: timestamp,
+            type: letter ? 'surat' : 'absensi',
+            isRead: readIds.contains(id),
+            author: 'Sekolah',
+          ),
+        );
+      }
+    } catch (_) {
+      throw RepositoryException(
+        message: 'Notifikasi belum dapat dimuat. Silakan coba lagi.',
+      );
+    }
 
     // 1. Fetch announcements from Supabase 'pengumuman' table
     try {
@@ -351,6 +393,14 @@ class WaliRepository {
       final localPushItems = await waliStorageService
           .getLocalInAppNotifications();
       for (final localItem in localPushItems) {
+        if ({
+          'siab_event',
+          'absensi',
+          'absensi_status_update',
+          'surat',
+        }.contains(localItem.type)) {
+          continue;
+        }
         if (processedIds.contains(localItem.id)) continue;
 
         // Check if this push notification was targeted to a specific child

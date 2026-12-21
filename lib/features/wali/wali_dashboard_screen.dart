@@ -75,6 +75,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
         state == AppLifecycleState.inactive) {
       _stopAutoRefresh();
     } else if (state == AppLifecycleState.resumed) {
+      unawaited(waliStorageService.syncOneSignalTags(_children));
       if (_activeChild != null && !_isLoading) {
         _fetchChildData(_activeChild!, isBackground: true);
       }
@@ -854,7 +855,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
                                 children: [
                                   const Flexible(
                                     child: Text(
-                                      'Pengumuman',
+                                      'Notifikasi',
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
