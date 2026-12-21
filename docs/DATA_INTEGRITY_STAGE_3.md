@@ -2,6 +2,8 @@
 
 Lingkup: **S06, C01, C02, C03, D01, D03, D04**. Kode dan migrasi disiapkan di repository; backend sekolah **belum diubah**. Panduan ini melanjutkan [penerapan keamanan tahap 2](SECURITY_STAGE_2.md). Direktori `audit/` berisi laporan dan bukti lokal, bukan bahan deployment.
 
+Jika memakai kode tahap 4, lanjutkan [panduan konsistensi absensi](ATTENDANCE_CONSISTENCY_STAGE_4.md) setelah migrasi 003.
+
 ## Urutan penerapan
 
 1. Tinjau dan terapkan prasyarat tahap 2: RLS, akun/relasi orangtua, kontak OTP, storage privat, serta fungsi dan secret push.
