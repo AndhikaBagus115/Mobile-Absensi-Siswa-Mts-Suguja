@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/constants.dart';
 import '../../core/exceptions.dart';
@@ -45,9 +44,10 @@ class _ContinuousScannerDialogState extends State<ContinuousScannerDialog> {
     required String statusTitle,
     required String statusSubtitle,
     required ScanFeedbackType type,
+    String? schoolTime,
   }) {
+    if (!mounted) return;
     _popupTimer?.cancel();
-    final nowTime = DateFormat('HH:mm').format(DateTime.now());
 
     setState(() {
       _currentPopup = ScanResultPopup(
@@ -55,7 +55,7 @@ class _ContinuousScannerDialogState extends State<ContinuousScannerDialog> {
         nis: nis,
         statusTitle: statusTitle,
         statusSubtitle: statusSubtitle,
-        time: nowTime,
+        time: schoolTime == null ? '—' : schoolTime.substring(0, 5),
         type: type,
         onDismiss: () {
           _popupTimer?.cancel();
@@ -93,7 +93,9 @@ class _ContinuousScannerDialogState extends State<ContinuousScannerDialog> {
 
     // Clean up memory cache for very old scans
     if (_recentScans.length > 60) {
-      _recentScans.removeWhere((_, time) => now.difference(time).inSeconds > 10);
+      _recentScans.removeWhere(
+        (_, time) => now.difference(time).inSeconds > 10,
+      );
     }
 
     // Immediate scanning glow visual feedback
@@ -138,6 +140,7 @@ class _ContinuousScannerDialogState extends State<ContinuousScannerDialog> {
               statusSubtitle:
                   'Terlambat ${absensiResult.lateMinutes ?? 0} menit. Tetap semangat!',
               type: ScanFeedbackType.late,
+              schoolTime: absensiResult.schoolTime,
             );
           } else {
             // On-time Check-in
@@ -148,8 +151,10 @@ class _ContinuousScannerDialogState extends State<ContinuousScannerDialog> {
               namaSiswa: siswaData.nama,
               nis: nis,
               statusTitle: 'HADIR TEPAT WAKTU 🌟',
-              statusSubtitle: 'Presensi masuk berhasil dicatat. Selamat belajar!',
+              statusSubtitle:
+                  'Presensi masuk berhasil dicatat. Selamat belajar!',
               type: ScanFeedbackType.success,
+              schoolTime: absensiResult.schoolTime,
             );
           }
         } else {
@@ -161,8 +166,10 @@ class _ContinuousScannerDialogState extends State<ContinuousScannerDialog> {
             namaSiswa: siswaData.nama,
             nis: nis,
             statusTitle: 'ABSEN PULANG 👋',
-            statusSubtitle: 'Presensi pulang berhasil. Hati-hati di perjalanan!',
+            statusSubtitle:
+                'Presensi pulang berhasil. Hati-hati di perjalanan!',
             type: ScanFeedbackType.pulang,
+            schoolTime: absensiResult.schoolTime,
           );
         }
       } else {
@@ -175,9 +182,12 @@ class _ContinuousScannerDialogState extends State<ContinuousScannerDialog> {
           namaSiswa: siswaData.nama,
           nis: nis,
           statusTitle: 'PERINGATAN',
-          statusSubtitle:
-              absensiResult.message.replaceAll('\n${siswaData.nama}', ''),
+          statusSubtitle: absensiResult.message.replaceAll(
+            '\n${siswaData.nama}',
+            '',
+          ),
           type: ScanFeedbackType.warning,
+          schoolTime: absensiResult.schoolTime,
         );
       }
     } on StudentNotFoundException catch (e) {
@@ -204,7 +214,8 @@ class _ContinuousScannerDialogState extends State<ContinuousScannerDialog> {
       _showResultPopup(
         namaSiswa: 'Terjadi Kesalahan',
         statusTitle: 'ERROR SISTEM',
-        statusSubtitle: '$e',
+        statusSubtitle:
+            'Presensi belum dapat dipastikan. Silakan scan kembali.',
         type: ScanFeedbackType.error,
       );
     } finally {
