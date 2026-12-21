@@ -1,9 +1,11 @@
 import '../../core/ui/private_document_image.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../../core/exceptions.dart';
+import '../../core/mutation_request.dart';
 import '../../core/ui/bouncing_widget.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/repositories.dart';
@@ -25,6 +27,9 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
   final _suratRepository = SuratRepository();
 
   bool _isLoading = true;
+  bool _isDeciding = false;
+  String? _loadError;
+  final _decisionRequestIds = <String, String>{};
   List<SuratPengajuan> _allSurat = [];
 
   @override
@@ -44,7 +49,11 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
       final list = await _suratRepository.getDaftarPengajuanGuru(
         kelasId: widget.kelasId,
@@ -56,7 +65,12 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadError = ErrorFormatter.format(e);
+        });
+      }
     }
   }
 
@@ -75,6 +89,7 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
   }
 
   Future<void> _handleApprove(SuratPengajuan item) async {
+    if (_isDeciding) return;
     final noteController = TextEditingController();
 
     final confirm = await showDialog<bool>(
@@ -112,7 +127,7 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
             ),
             const SizedBox(height: 12),
             Text(
-              '*Status presensi siswa di tanggal tersebut akan otomatis tercatat sebagai ${item.jenis.toUpperCase()}.',
+              '*Persetujuan mencatat ${item.jenis.toUpperCase()} untuk hari sekolah dalam rentang surat, setelah pemeriksaan presensi yang sudah ada.',
               style: const TextStyle(
                 fontSize: 11.5,
                 color: Color(0xFF10B981),
@@ -152,26 +167,42 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
       ),
     );
 
-    if (confirm != true) return;
+    if (confirm != true || !mounted || _isDeciding) {
+      noteController.dispose();
+      return;
+    }
+    final note = noteController.text.trim();
+    noteController.dispose();
+    final signature = jsonEncode([item.id, item.version, 'disetujui', note]);
+    final requestId = _decisionRequestIds.putIfAbsent(
+      signature,
+      MutationRequest.newId,
+    );
+    setState(() => _isDeciding = true);
 
     try {
       await _suratRepository.approvePengajuan(
         surat: item,
-        catatanGuru: noteController.text.trim().isNotEmpty
-            ? noteController.text.trim()
-            : null,
+        catatanGuru: note.isNotEmpty ? note : null,
+        requestId: requestId,
       );
 
+      _decisionRequestIds.remove(signature);
+      if (!mounted) return;
+
       HapticFeedback.mediumImpact();
-      _showSnackbar('Surat berhasil disetujui & presensi otomatis tercatat!');
+      _showSnackbar('Surat berhasil disetujui.');
       await _loadData();
     } catch (e) {
       _showSnackbar(ErrorFormatter.format(e), isError: true);
       HapticFeedback.vibrate();
+    } finally {
+      if (mounted) setState(() => _isDeciding = false);
     }
   }
 
   Future<void> _handleReject(SuratPengajuan item) async {
+    if (_isDeciding) return;
     final reasonController = TextEditingController();
 
     final confirm = await showDialog<bool>(
@@ -239,13 +270,25 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
       ),
     );
 
-    if (confirm != true || reasonController.text.trim().isEmpty) return;
+    final reason = reasonController.text.trim();
+    reasonController.dispose();
+    if (confirm != true || reason.isEmpty || !mounted || _isDeciding) return;
+    final signature = jsonEncode([item.id, item.version, 'ditolak', reason]);
+    final requestId = _decisionRequestIds.putIfAbsent(
+      signature,
+      MutationRequest.newId,
+    );
+    setState(() => _isDeciding = true);
 
     try {
       await _suratRepository.rejectPengajuan(
         surat: item,
-        alasan: reasonController.text.trim(),
+        alasan: reason,
+        requestId: requestId,
       );
+
+      _decisionRequestIds.remove(signature);
+      if (!mounted) return;
 
       HapticFeedback.mediumImpact();
       _showSnackbar('Pengajuan surat ditolak.');
@@ -253,6 +296,8 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
     } catch (e) {
       _showSnackbar(ErrorFormatter.format(e), isError: true);
       HapticFeedback.vibrate();
+    } finally {
+      if (mounted) setState(() => _isDeciding = false);
     }
   }
 
@@ -387,14 +432,34 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildListTab(0),
-                _buildListTab(1),
-                _buildListTab(2),
-                _buildListTab(3),
-              ],
+          : _loadError != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_loadError!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _loadData,
+                      child: const Text('Coba Lagi'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : AbsorbPointer(
+              absorbing: _isDeciding,
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  _buildListTab(0),
+                  _buildListTab(1),
+                  _buildListTab(2),
+                  _buildListTab(3),
+                ],
+              ),
             ),
     );
   }

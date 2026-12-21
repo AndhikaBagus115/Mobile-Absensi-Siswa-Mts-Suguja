@@ -1,5 +1,6 @@
 import '../../core/safe_log.dart';
 import '../../core/ui/private_document_image.dart';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/exceptions.dart';
+import '../../core/mutation_request.dart';
 import '../../core/ui/bouncing_widget.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/repositories.dart';
@@ -38,6 +40,9 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
 
   bool _isSubmitting = false;
   bool _isLoadingHistory = true;
+  String? _historyError;
+  String? _submissionSignature;
+  String? _submissionRequestId;
   List<SuratPengajuan> _history = [];
 
   @override
@@ -59,7 +64,11 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
   }
 
   Future<void> _loadHistory() async {
-    setState(() => _isLoadingHistory = true);
+    if (!mounted) return;
+    setState(() {
+      _isLoadingHistory = true;
+      _historyError = null;
+    });
     try {
       final list = await _suratRepository.getRiwayatSuratBySiswa(
         widget.child.id,
@@ -71,7 +80,12 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoadingHistory = false);
+      if (mounted) {
+        setState(() {
+          _isLoadingHistory = false;
+          _historyError = ErrorFormatter.format(e);
+        });
+      }
     }
   }
 
@@ -128,6 +142,30 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
     setState(() => _isSubmitting = true);
 
     try {
+      final fileStat = _selectedImage == null
+          ? null
+          : await _selectedImage!.stat();
+      if (fileStat?.type == FileSystemEntityType.notFound) {
+        throw ValidationException(
+          message: 'Lampiran belum dapat dibaca. Pilih kembali gambar.',
+        );
+      }
+      final signature = jsonEncode([
+        widget.child.id,
+        _jenis,
+        DateFormat('yyyy-MM-dd').format(_tanggalMulai),
+        _tanggalSelesai == null
+            ? null
+            : DateFormat('yyyy-MM-dd').format(_tanggalSelesai!),
+        _keteranganController.text.trim(),
+        _selectedImage?.path,
+        fileStat?.size,
+        fileStat?.modified.toUtc().toIso8601String(),
+      ]);
+      if (_submissionSignature != signature) {
+        _submissionSignature = signature;
+        _submissionRequestId = MutationRequest.newId();
+      }
       await _suratRepository.submitPengajuanSurat(
         siswaId: widget.child.id,
         jenis: _jenis,
@@ -135,7 +173,12 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
         tanggalSelesai: _tanggalSelesai,
         keterangan: _keteranganController.text.trim(),
         file: _selectedImage,
+        requestId: _submissionRequestId,
       );
+
+      if (!mounted) return;
+      _submissionSignature = null;
+      _submissionRequestId = null;
 
       HapticFeedback.mediumImpact();
       _showSnackbar('Pengajuan surat berhasil dikirim ke Wali Kelas!');
@@ -149,7 +192,7 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
 
       // Reload history & switch to history tab
       await _loadHistory();
-      _tabController.animateTo(1);
+      if (mounted) _tabController.animateTo(1);
     } catch (e) {
       _showSnackbar(ErrorFormatter.format(e), isError: true);
       HapticFeedback.vibrate();
@@ -830,6 +873,25 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
   Widget _buildHistoryTab() {
     if (_isLoadingHistory) {
       return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_historyError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_historyError!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _loadHistory,
+                child: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     if (_history.isEmpty) {
