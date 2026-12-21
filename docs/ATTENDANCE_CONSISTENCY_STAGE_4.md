@@ -41,3 +41,5 @@ npx --yes deno test --config supabase/deno.json --allow-read --allow-write --all
 ```
 
 Fixture pengujian menggunakan data sintetis. Untuk pengujian nyata, gunakan akun dan siswa aktif yang disetujui sekolah setelah migrasi dan OTP tersedia.
+
+Penerapan worker, retry pengiriman dan inbox orangtua dilanjutkan pada [tahap 5](NOTIFICATION_DELIVERY_STAGE_5.md) setelah migrasi 004.
