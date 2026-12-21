@@ -2,6 +2,8 @@
 
 Lingkup: S01, S02, S03, S04, S05, dan S07. Perubahan backend dalam repository ini **belum diterapkan ke layanan sekolah**. Panduan ini ditujukan kepada admin yang akan menerapkannya sendiri. Laporan dan bukti lokal tetap berada di `audit/`.
 
+Jika memakai kode tahap 3, lanjutkan dengan [panduan integritas data](DATA_INTEGRITY_STAGE_3.md). Penerapan digabung nanti dengan urutan **001 → 002 → 003**; kode tahap 3 memerlukan RPC transaksi dari migrasi 003.
+
 ## Perubahan yang harus diterapkan bersama
 
 | Bagian | Perubahan |
