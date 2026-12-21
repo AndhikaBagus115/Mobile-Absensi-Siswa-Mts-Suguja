@@ -109,11 +109,30 @@ class AbsensiRepository {
     String? updatedBy,
     File? file,
     String? requestId,
+  }) async =>
+      (await recordAttendance(
+        siswaId: siswaId,
+        tanggal: tanggal,
+        status: status,
+        keterangan: keterangan,
+        file: file,
+        requestId: requestId,
+      )) !=
+      null;
+
+  /// Return the confirmed record identity for a follow-up delivery request.
+  Future<int?> recordAttendance({
+    required int siswaId,
+    required DateTime tanggal,
+    required AttendanceStatus status,
+    String? keterangan,
+    File? file,
+    String? requestId,
   }) async {
     lastError = null;
     String? key;
     _PendingAttendance? pending;
-    Completer<bool>? operation;
+    Completer<int?>? operation;
     try {
       final owner = _verifiedCacheOwner();
       final date = DateFormat('yyyy-MM-dd').format(tanggal);
@@ -141,7 +160,7 @@ class AbsensiRepository {
       );
       final running = pending.inFlight;
       if (running != null) return await running;
-      operation = Completer<bool>();
+      operation = Completer<int?>();
       pending.inFlight = operation.future;
       if (file != null && pending.documentPath == null) {
         pending.documentPath = await PrivateDocumentService(
@@ -172,8 +191,9 @@ class AbsensiRepository {
         throw const FormatException('Attendance result is not confirmed.');
       }
       _pendingRecords.remove(key);
-      operation.complete(true);
-      return true;
+      final attendanceId = response['attendance_id'] as int;
+      operation.complete(attendanceId);
+      return attendanceId;
     } catch (error) {
       if (MutationRequest.isDefiniteFailure(error)) {
         if (key != null) _pendingRecords.remove(key);
@@ -191,8 +211,8 @@ class AbsensiRepository {
                   'Penyimpanan belum dapat dipastikan. Silakan coba lagi.',
             );
       SafeLog.debug('attendance.manual_update_failed');
-      operation?.complete(false);
-      return false;
+      operation?.complete(null);
+      return null;
     } finally {
       if (operation != null) pending?.inFlight = null;
     }
@@ -211,5 +231,5 @@ class _PendingAttendance {
   _PendingAttendance(this.requestId);
   final String requestId;
   String? documentPath;
-  Future<bool>? inFlight;
+  Future<int?>? inFlight;
 }

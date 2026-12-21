@@ -2,3 +2,7 @@ project_id = "siab"
 
 [functions.send-push]
 verify_jwt = true
+
+[functions.process-push]
+# This service-to-service endpoint verifies its own signed timestamp.
+verify_jwt = false

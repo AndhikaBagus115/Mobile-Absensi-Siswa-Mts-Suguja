@@ -6,12 +6,14 @@ function check(condition: unknown, message = "Assertion failed"): asserts condit
 const userId = "11111111-1111-4111-8111-111111111111";
 const eventId = "22222222-2222-4222-8222-222222222222";
 const providerId = "33333333-3333-4333-8333-333333333333";
+const leaseToken = "44444444-4444-4444-8444-444444444444";
 const config: PushConfig = { projectUrl: "https://project.invalid", anonKey: "public-key",
   serviceRoleKey: "private-service-sentinel", appId: "test-app", restKey: "os_v2_private-sentinel" };
 
 function harness(options: {
   authDenied?: boolean; roleDenied?: boolean; rateLimited?: boolean;
   jobStatus?: string; providerBody?: unknown; providerStatus?: number;
+  retryAfter?: string; providerUnavailable?: boolean; finishUnavailable?: boolean;
 } = {}) {
   const requests: { url: string; body: Record<string, unknown>; headers: Headers }[] = [];
   const fetcher: typeof fetch = async (input, init) => {
@@ -26,11 +28,16 @@ function harness(options: {
       if (options.roleDenied) return response({ code: "42501", message: "denied" }, 403);
       if (options.rateLimited) return response({ code: "P0001", message: "RATE_LIMITED" }, 400);
       return response({ status: options.jobStatus ?? "ready", event_id: eventId,
-        siswa_id: 9001, recipient_external_ids: ["a".repeat(64)] });
+        event_type: body.p_event_type, lease_token: leaseToken, recipient_external_ids: ["a".repeat(64)] });
     }
-    if (url.endsWith("/siab_finish_push_event")) return response(null);
+    if (url.endsWith("/siab_finish_push_attempt")) return response(options.finishUnavailable
+      ? { updated: false } : { updated: true, status: body.p_outcome === "retry" ? "retry_scheduled" : body.p_outcome });
     if (url === "https://api.onesignal.com/notifications") {
-      return response(options.providerBody ?? { id: providerId }, options.providerStatus ?? 200);
+      if (options.providerUnavailable) throw new Error("synthetic timeout");
+      return new Response(JSON.stringify(options.providerBody ?? { id: providerId }), {
+        status: options.providerStatus ?? 200,
+        headers: options.retryAfter ? { "Retry-After": options.retryAfter } : {},
+      });
     }
     throw new Error("Unexpected mocked endpoint");
   };
@@ -105,15 +112,18 @@ Deno.test("committed event and server recipient IDs determine the push", async (
   check(!("filters" in provider.body) && !("included_segments" in provider.body));
   check(!JSON.stringify(provider.body).includes(userId));
   check(!JSON.stringify(provider.body).includes("nama_siswa"));
+  check(!JSON.stringify(provider.body).includes("siswa_id") && !JSON.stringify(provider.body).includes("surat_id"));
+  const finish = requests.find((entry) => entry.url.endsWith("/siab_finish_push_attempt"))!;
+  check(finish.body.p_lease_token === leaseToken && finish.body.p_outcome === "accepted");
   const result = await response.text();
   check(!result.includes("sentinel") && !result.includes("a".repeat(64)));
 });
 Deno.test("duplicate, in-progress and unsubscribed events never broadcast", async (t) => {
-  for (const status of ["already_sent", "in_progress", "no_recipients", "no_event"]) {
+  for (const status of ["already_accepted", "in_progress", "no_recipients", "no_event"]) {
     await t.step(status, async () => {
       const { handler, requests } = harness({ jobStatus: status });
       const result = await handler(request());
-      check(result.status === (status === "already_sent" ? 200 : status === "no_event" ? 409 : 202));
+      check(result.status === (status === "already_accepted" ? 200 : status === "no_event" ? 409 : 202));
       check(requests.every((entry) => !entry.url.includes("onesignal.com")));
     });
   }
@@ -124,10 +134,46 @@ Deno.test("HTTP 200 with an empty ID or zero recipients is not success", async (
     await t.step(JSON.stringify(body), async () => {
       const { handler, requests } = harness({ providerBody: body });
       const result = await handler(request());
-      check(result.status === 502);
+      check(result.status === 202);
       check(!((await result.text()).includes("private-provider-sentinel")));
-      const finish = requests.find((entry) => entry.url.endsWith("/siab_finish_push_event"))!;
-      check(finish.body.p_success === false);
+      const finish = requests.find((entry) => entry.url.endsWith("/siab_finish_push_attempt"))!;
+      check(finish.body.p_outcome === ("errors" in body ? "partial" : "no_recipients"));
     });
   }
+});
+
+Deno.test("temporary provider failures retry safely, authorization failures remain observable", async (t) => {
+  for (const [options, outcome, delay] of [
+    [{ providerStatus: 429, retryAfter: "120" }, "retry", 120],
+    [{ providerStatus: 503 }, "retry", 0],
+    [{ providerUnavailable: true }, "retry", 0],
+    [{ providerStatus: 401 }, "failed", 0],
+  ] as const) {
+    await t.step(JSON.stringify(options), async () => {
+      const { handler, requests } = harness(options);
+      const response = await handler(request());
+      const body = await response.json();
+      check(body.accepted === false);
+      check(body.status === (outcome === "retry" ? "retry_scheduled" : "failed"));
+      const finish = requests.find((entry) => entry.url.endsWith("/siab_finish_push_attempt"))!;
+      check(finish.body.p_outcome === outcome && finish.body.p_retry_seconds === delay);
+    });
+  }
+});
+
+Deno.test("lost completion cannot report acceptance", async () => {
+  const { handler } = harness({ finishUnavailable: true });
+  const response = await handler(request());
+  check(response.status === 503);
+});
+
+Deno.test("provider outcomes distinguish a partial acceptance from no recipients", async () => {
+  const partial = harness({ providerBody: { id: providerId, errors: { invalid_aliases: { external_id: ["a".repeat(64)] } } } });
+  const response = await partial.handler(request());
+  const body = await response.json();
+  check(body.status === "partial", "An accepted ID with invalid aliases must remain observable as partial");
+  check(body.accepted === false);
+  const empty = harness({ providerBody: { id: "", recipients: 0 } });
+  const emptyBody = await (await empty.handler(request())).json();
+  check(emptyBody.status === "no_recipients", "Zero recipients must be distinguishable from provider failure");
 });

@@ -509,14 +509,18 @@ class _EditSiswaFormState extends State<_EditSiswaForm> {
                           HapticFeedback.heavyImpact();
                           messenger.showSnackBar(
                             SnackBar(
-                              content: const Row(
+                              content: Row(
                                 children: [
-                                  Icon(
+                                  const Icon(
                                     Icons.check_circle_rounded,
                                     color: Colors.white,
                                   ),
-                                  SizedBox(width: 10),
-                                  Text('Perubahan presensi berhasil disimpan!'),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Perubahan presensi berhasil disimpan. ${logic.lastPushStatus.message}',
+                                    ),
+                                  ),
                                 ],
                               ),
                               backgroundColor: const Color(0xFF10B981),

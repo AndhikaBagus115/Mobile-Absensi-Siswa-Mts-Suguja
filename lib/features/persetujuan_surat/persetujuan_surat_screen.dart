@@ -191,7 +191,9 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
       if (!mounted) return;
 
       HapticFeedback.mediumImpact();
-      _showSnackbar('Surat berhasil disetujui.');
+      _showSnackbar(
+        'Surat berhasil disetujui. ${_suratRepository.lastPushStatus.message}',
+      );
       await _loadData();
     } catch (e) {
       _showSnackbar(ErrorFormatter.format(e), isError: true);
@@ -291,7 +293,9 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
       if (!mounted) return;
 
       HapticFeedback.mediumImpact();
-      _showSnackbar('Pengajuan surat ditolak.');
+      _showSnackbar(
+        'Pengajuan surat ditolak. ${_suratRepository.lastPushStatus.message}',
+      );
       await _loadData();
     } catch (e) {
       _showSnackbar(ErrorFormatter.format(e), isError: true);
