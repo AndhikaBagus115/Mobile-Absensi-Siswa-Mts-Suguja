@@ -23,6 +23,7 @@ class SuratRepository {
   final _submissions = <String, _SubmissionIntent>{};
   final _decisions = <String, String>{};
   String? _cacheOwner;
+  PushDispatchStatus lastPushStatus = PushDispatchStatus.unavailable;
 
   String _owner() {
     final session = _client.auth.currentSession;
@@ -317,7 +318,10 @@ class SuratRepository {
       }
       _decisions.remove(signature);
       // Notification delivery is separate from the committed transaction.
-      await OneSignalService.sendSuratDecisionNotification(suratId: stored.id);
+      lastPushStatus = await OneSignalService.requestEventDelivery(
+        eventType: 'letter_decision',
+        recordId: stored.id,
+      );
       return true;
     } catch (error) {
       if (MutationRequest.isDefiniteFailure(error)) {

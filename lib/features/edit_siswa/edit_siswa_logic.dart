@@ -2,7 +2,6 @@ import '../../core/safe_log.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/constants.dart';
 import '../../data/repositories/repositories.dart';
@@ -15,6 +14,7 @@ class EditSiswaLogic extends ChangeNotifier {
 
   bool isLoading = false;
   String? lastError;
+  PushDispatchStatus lastPushStatus = PushDispatchStatus.unavailable;
   File? selectedFile;
 
   /// Fetch existing keterangan from database for initial load
@@ -70,13 +70,14 @@ class EditSiswaLogic extends ChangeNotifier {
     if (isLoading) return false;
     isLoading = true;
     lastError = null;
+    lastPushStatus = PushDispatchStatus.unavailable;
     notifyListeners();
 
     try {
       final attendanceStatus = AttendanceStatus.fromValue(status);
 
       // Upload and commit the document plus attendance through one server transaction.
-      final absensiSuccess = await _absensiRepository.upsertAbsensi(
+      final attendanceId = await _absensiRepository.recordAttendance(
         siswaId: siswaId,
         tanggal: tanggal,
         status: attendanceStatus,
@@ -84,26 +85,16 @@ class EditSiswaLogic extends ChangeNotifier {
         file: attendanceStatus.requiresDocument ? selectedFile : null,
       );
 
-      if (!absensiSuccess) {
+      if (attendanceId == null) {
         lastError = _absensiRepository.lastError;
         return false;
       }
 
       // Request push only after the stored mutation has been acknowledged.
-      if (namaSiswa != null && namaSiswa.isNotEmpty) {
-        try {
-          final tglStr = DateFormat('yyyy-MM-dd').format(tanggal);
-          await OneSignalService.sendAbsensiStatusUpdateNotification(
-            siswaId: siswaId,
-            namaSiswa: namaSiswa,
-            status: attendanceStatus.value,
-            tanggal: tglStr,
-            keterangan: keterangan,
-          );
-        } catch (e) {
-          SafeLog.debug('edit_siswa_logic.error_sending_status_notification');
-        }
-      }
+      lastPushStatus = await OneSignalService.requestEventDelivery(
+        eventType: 'attendance',
+        recordId: attendanceId,
+      );
 
       return true;
     } catch (e) {

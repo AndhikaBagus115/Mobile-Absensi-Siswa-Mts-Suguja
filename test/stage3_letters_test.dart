@@ -392,7 +392,7 @@ class _LetterBackend {
     if (request.url.origin != url) return _unexpected(request);
     if (request.method.toUpperCase() == 'POST' &&
         path == '/functions/v1/send-push') {
-      return _json(request, {'accepted': true});
+      return _json(request, {'accepted': true, 'status': 'accepted'});
     }
     if (request.method == 'GET' && path == '/rest/v1/surat') {
       if (rejectRead) return _denied(request);

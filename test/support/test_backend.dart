@@ -30,6 +30,9 @@ class TestBackend {
   String childStatus = 'aktif';
   List<Map<String, dynamic>>? linkedChildren;
   Future<http.Response> Function(http.Request)? attendanceResponder;
+  Future<http.Response> Function(http.Request)? inboxResponder;
+  Future<http.Response> Function(http.Request)? identityResponder;
+  String pushStatus = 'accepted';
 
   late final http.Client client = MockClient(_respond);
 
@@ -114,9 +117,28 @@ class TestBackend {
             });
     }
     if (method == 'POST' && path == '/functions/v1/send-push') {
-      return _json(request, {
-        'accepted': !rejectPush,
-      }, status: rejectPush ? 403 : 200);
+      return _json(
+        request,
+        {
+          'accepted': !rejectPush && pushStatus == 'accepted',
+          'status': pushStatus,
+        },
+        status: rejectPush
+            ? 403
+            : pushStatus == 'accepted'
+            ? 200
+            : 202,
+      );
+    }
+    if (method == 'POST' && path == '/rest/v1/rpc/siab_child_push_inbox') {
+      return inboxResponder != null
+          ? await inboxResponder!(request)
+          : _json(request, []);
+    }
+    if (method == 'POST' && path == '/rest/v1/rpc/siab_my_push_identity') {
+      return identityResponder != null
+          ? await identityResponder!(request)
+          : _json(request, 'a' * 64);
     }
     if (request.method == 'POST' && path == '/auth/v1/token') {
       return rejectLogin

@@ -5,6 +5,7 @@ import 'package:app_absensi_mts/core/constants.dart';
 import 'package:app_absensi_mts/core/exceptions.dart';
 import 'package:app_absensi_mts/data/repositories/absensi_repository.dart';
 import 'package:app_absensi_mts/data/repositories/siswa_repository.dart';
+import 'package:app_absensi_mts/data/services/onesignal_service.dart';
 import 'package:app_absensi_mts/features/edit_siswa/edit_siswa_logic.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -251,16 +252,22 @@ void main() {
         oldSuratUrl: '9001/old-history.png',
       );
       expect(result, isTrue);
-      expect(backend.requests, hasLength(2));
+      expect(backend.requests, hasLength(3));
       expect(
         backend.requests.first.url.path,
         startsWith('/storage/v1/object/surat_keterangan/9001/'),
       );
-      final body = jsonDecode(backend.requests.last.body) as Map;
+      final body = jsonDecode(backend.requests[1].body) as Map;
       expect(
-        backend.requests.last.url.path,
+        backend.requests[1].url.path,
         '/rest/v1/rpc/siab_record_attendance',
       );
+      expect(backend.requests.last.url.path, '/functions/v1/send-push');
+      expect(jsonDecode(backend.requests.last.body), {
+        'event_type': 'attendance',
+        'record_id': 9901,
+      });
+      expect(logic.lastPushStatus, PushDispatchStatus.queued);
       expect(body['p_file_path'], matches(r'^9001/[0-9]+_[a-f0-9]{32}\.png$'));
       expect(
         backend.requests.where((r) => r.url.path == '/rest/v1/surat'),
@@ -405,6 +412,13 @@ class _AttendanceBackend {
     if (request.method == 'DELETE' &&
         path == '/storage/v1/object/surat_keterangan') {
       return _json(request, []);
+    }
+    if (request.method.toUpperCase() == 'POST' &&
+        path == '/functions/v1/send-push') {
+      return _json(request, {
+        'accepted': false,
+        'status': 'retry_scheduled',
+      }, 202);
     }
     // Deliberately support the old buggy path so baseline assertions reach the
     // wrong success/state instead of failing due to an incomplete HTTP mock.
