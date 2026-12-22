@@ -25,11 +25,10 @@ class AnimatedCountText extends StatelessWidget {
       duration: duration,
       curve: Curves.easeOutExpo,
       builder: (context, val, child) {
-        final display = value is int ? val.round().toString() : val.toStringAsFixed(0);
-        return Text(
-          '${prefix ?? ''}$display${suffix ?? ''}',
-          style: style,
-        );
+        final display = value is int
+            ? val.round().toString()
+            : val.toStringAsFixed(0);
+        return Text('${prefix ?? ''}$display${suffix ?? ''}', style: style);
       },
     );
   }
@@ -53,9 +52,26 @@ class AnimatedAttendanceRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final clampedRate = rate.clamp(0.0, 100.0);
+    final label = '${clampedRate.round()}%';
+    final labelStyle = TextStyle(
+      color: Colors.white,
+      fontSize: size * 0.22,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.5,
+    );
+    final textPainter = TextPainter(
+      text: TextSpan(text: label, style: labelStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final diameter = math.max(
+      size,
+      math.max(textPainter.width, textPainter.height) + strokeWidth * 2 + 12,
+    );
+    textPainter.dispose();
     return SizedBox(
-      width: size,
-      height: size,
+      width: diameter,
+      height: diameter,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: clampedRate / 100),
         duration: const Duration(milliseconds: 1200),
@@ -69,19 +85,10 @@ class AnimatedAttendanceRing extends StatelessWidget {
                 gradientColors: gradientColors,
               ),
               child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '${(progress * 100).toInt()}%',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: size * 0.22,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  label,
+                  style: labelStyle,
+                  textAlign: TextAlign.center,
                 ),
               ),
             ),

@@ -240,6 +240,21 @@ enum LetterType {
 // ============================================================================
 
 abstract class StatusColors {
+  // Foregrounds for status text on white and lightly tinted surfaces.
+  static const Map<String, Color> attendanceTextColors = {
+    'hadir': Color(0xFF166534),
+    'terlambat': Color(0xFF92400E),
+    'sakit': Color(0xFF1D4ED8),
+    'izin': Color(0xFF6D28D9),
+    'sakit_izin': Color(0xFF6D28D9),
+    'alfa': Color(0xFFB91C1C),
+    'pulang': Color(0xFF155E75),
+    'all': Color(0xFF1D4ED8),
+  };
+
+  static Color getAttendanceTextColor(String? status) =>
+      attendanceTextColors[status?.toLowerCase()] ?? const Color(0xFF475569);
+
   static const Map<String, Color> attendanceColors = {
     'hadir': Color(0xFF4CAF50), // Green
     'terlambat': Color(0xFFFFC107), // Amber

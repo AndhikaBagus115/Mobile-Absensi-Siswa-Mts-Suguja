@@ -3,6 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/constants.dart';
+import '../../../core/ui/adaptive_tile_wrap.dart';
 import '../../../core/school_clock.dart';
 import '../../../data/models/wali_murid_models.dart';
 
@@ -58,7 +59,7 @@ class LiveAttendanceCard extends StatelessWidget {
                     height: 140,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.1),
+                      color: Colors.white.withValues(alpha: 0.04),
                     ),
                   ),
                 ),
@@ -81,88 +82,51 @@ class LiveAttendanceCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Top Row: Date & Live Status Pill
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.calendar_today_rounded,
-                                  color: Colors.white70,
-                                  size: 15,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    dateStr,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.calendar_today_rounded,
+                                color: Colors.white,
+                                size: 15,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  dateStr,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-
-                          // Live Pulse Badge
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.2),
+                              color: Colors.black.withValues(alpha: 0.28),
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.25),
-                              ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                // Pulsing Dot
-                                Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: statusConfig.dotColor,
-                                      ),
-                                    )
-                                    .animate(
-                                      onPlay: (controller) =>
-                                          controller.repeat(),
-                                    )
-                                    .scale(
-                                      duration: 1000.ms,
-                                      begin: const Offset(1, 1),
-                                      end: const Offset(1.5, 1.5),
-                                    )
-                                    .then()
-                                    .scale(
-                                      duration: 1000.ms,
-                                      begin: const Offset(1.5, 1.5),
-                                      end: const Offset(1, 1),
-                                    ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  SchoolClock.key(attendance.tanggal) ==
-                                          SchoolClock.key(SchoolClock.date())
-                                      ? 'HARI INI'
-                                      : 'RIWAYAT',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ],
+                            child: Text(
+                              SchoolClock.key(attendance.tanggal) ==
+                                      SchoolClock.key(SchoolClock.date())
+                                  ? 'HARI INI'
+                                  : 'RIWAYAT',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],
@@ -206,7 +170,7 @@ class LiveAttendanceCard extends StatelessWidget {
                                 Text(
                                   statusConfig.subtitle,
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.9),
+                                    color: Colors.white,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -219,88 +183,86 @@ class LiveAttendanceCard extends StatelessWidget {
                       const SizedBox(height: 20),
 
                       // Timestamp Cards: Masuk & Pulang
-                      Row(
+                      AdaptiveTileWrap(
+                        minTileWidth: 126,
+                        maxColumns: 2,
+                        spacing: 12,
                         children: [
                           // Card Masuk
-                          Expanded(
-                            child: _buildTimeBox(
-                              title: 'JAM MASUK',
-                              time: attendance.hasScannedMasuk
-                                  ? '${attendance.waktuMasuk!.substring(0, 5)} WIB'
-                                  : (attendance.isAlfa
-                                        ? 'ALFA'
-                                        : (attendance.isSakit
-                                              ? 'SAKIT'
-                                              : (attendance.isIzin
-                                                    ? 'IZIN'
-                                                    : '-- : --'))),
-                              icon: attendance.isAlfa
-                                  ? Icons.cancel_outlined
-                                  : (attendance.isSakit
-                                        ? Icons.medical_services_outlined
-                                        : (attendance.isIzin
-                                              ? Icons.assignment_outlined
-                                              : Icons.login_rounded)),
-                              isFilled:
-                                  attendance.hasScannedMasuk ||
-                                  attendance.hasRecord,
-                              badgeText: attendance.isManualPresence
-                                  ? 'Validasi guru'
-                                  : attendance.isLate
-                                  ? (attendance.lateMinutes == null
-                                        ? 'Terlambat'
-                                        : '${attendance.lateEstimated ? '± ' : ''}Telat ${attendance.lateMinutes} mnt')
-                                  : (attendance.hasScannedMasuk
-                                        ? (attendance.latenessKnown
-                                              ? (attendance.lateEstimated
-                                                    ? 'Perkiraan tepat'
-                                                    : 'Tepat Waktu')
-                                              : 'Waktu lama')
-                                        : (attendance.isAlfa
-                                              ? 'Tidak Hadir'
-                                              : (attendance.isSakit
-                                                    ? 'Izin Sakit'
-                                                    : (attendance.isIzin
-                                                          ? 'Izin Masuk'
-                                                          : 'Belum Scan')))),
-                              badgeColor: attendance.isLate || attendance.isAlfa
-                                  ? const Color(0xFFEF4444)
-                                  : (attendance.hasScannedMasuk
-                                        ? const Color(0xFF10B981)
-                                        : (attendance.isSakit
-                                              ? const Color(0xFF3B82F6)
-                                              : (attendance.isIzin
-                                                    ? const Color(0xFF8B5CF6)
-                                                    : Colors.white24))),
-                            ),
+                          _buildTimeBox(
+                            title: 'JAM MASUK',
+                            time: attendance.hasScannedMasuk
+                                ? '${attendance.waktuMasuk!.substring(0, 5)} WIB'
+                                : (attendance.isAlfa
+                                      ? 'ALFA'
+                                      : (attendance.isSakit
+                                            ? 'SAKIT'
+                                            : (attendance.isIzin
+                                                  ? 'IZIN'
+                                                  : '-- : --'))),
+                            icon: attendance.isAlfa
+                                ? Icons.cancel_outlined
+                                : (attendance.isSakit
+                                      ? Icons.medical_services_outlined
+                                      : (attendance.isIzin
+                                            ? Icons.assignment_outlined
+                                            : Icons.login_rounded)),
+                            isFilled:
+                                attendance.hasScannedMasuk ||
+                                attendance.hasRecord,
+                            badgeText: attendance.isManualPresence
+                                ? 'Validasi guru'
+                                : attendance.isLate
+                                ? (attendance.lateMinutes == null
+                                      ? 'Terlambat'
+                                      : '${attendance.lateEstimated ? '± ' : ''}Telat ${attendance.lateMinutes} mnt')
+                                : (attendance.hasScannedMasuk
+                                      ? (attendance.latenessKnown
+                                            ? (attendance.lateEstimated
+                                                  ? 'Perkiraan tepat'
+                                                  : 'Tepat Waktu')
+                                            : 'Waktu lama')
+                                      : (attendance.isAlfa
+                                            ? 'Tidak Hadir'
+                                            : (attendance.isSakit
+                                                  ? 'Izin Sakit'
+                                                  : (attendance.isIzin
+                                                        ? 'Izin Masuk'
+                                                        : 'Belum Scan')))),
+                            badgeColor: attendance.isLate || attendance.isAlfa
+                                ? const Color(0xFFEF4444)
+                                : (attendance.hasScannedMasuk
+                                      ? const Color(0xFF10B981)
+                                      : (attendance.isSakit
+                                            ? const Color(0xFF3B82F6)
+                                            : (attendance.isIzin
+                                                  ? const Color(0xFF8B5CF6)
+                                                  : Colors.white24))),
                           ),
-                          const SizedBox(width: 12),
 
                           // Card Pulang
-                          Expanded(
-                            child: _buildTimeBox(
-                              title: 'JAM PULANG',
-                              time: attendance.hasScannedPulang
-                                  ? '${attendance.waktuPulang!.substring(0, 5)} WIB'
-                                  : '-- : --',
-                              icon: Icons.logout_rounded,
-                              isFilled: attendance.hasScannedPulang,
-                              badgeText: attendance.hasScannedPulang
-                                  ? 'Selesai'
-                                  : (attendance.hasScannedMasuk
-                                        ? 'Di Sekolah'
-                                        : (attendance.isAlfa
-                                              ? 'Tidak Ada'
-                                              : (attendance.isSakit ||
-                                                        attendance.isIzin
-                                                    ? 'Tidak Hadir'
-                                                    : 'Belum Ada'))),
-                              badgeColor: attendance.hasScannedPulang
-                                  ? const Color(0xFF10B981)
-                                  : (attendance.hasScannedMasuk
-                                        ? const Color(0xFF3B82F6)
-                                        : Colors.white24),
-                            ),
+                          _buildTimeBox(
+                            title: 'JAM PULANG',
+                            time: attendance.hasScannedPulang
+                                ? '${attendance.waktuPulang!.substring(0, 5)} WIB'
+                                : '-- : --',
+                            icon: Icons.logout_rounded,
+                            isFilled: attendance.hasScannedPulang,
+                            badgeText: attendance.hasScannedPulang
+                                ? 'Selesai'
+                                : (attendance.hasScannedMasuk
+                                      ? 'Di Sekolah'
+                                      : (attendance.isAlfa
+                                            ? 'Tidak Ada'
+                                            : (attendance.isSakit ||
+                                                      attendance.isIzin
+                                                  ? 'Tidak Hadir'
+                                                  : 'Belum Ada'))),
+                            badgeColor: attendance.hasScannedPulang
+                                ? const Color(0xFF10B981)
+                                : (attendance.hasScannedMasuk
+                                      ? const Color(0xFF3B82F6)
+                                      : Colors.white24),
                           ),
                         ],
                       ),
@@ -380,13 +342,14 @@ class LiveAttendanceCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.8),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
+              Flexible(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               Icon(
@@ -410,7 +373,7 @@ class LiveAttendanceCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: badgeColor.withValues(alpha: 0.35),
+              color: Colors.black.withValues(alpha: 0.32),
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
                 color: badgeColor.withValues(alpha: 0.6),
@@ -421,7 +384,7 @@ class LiveAttendanceCard extends StatelessWidget {
               badgeText,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -437,8 +400,8 @@ class LiveAttendanceCard extends StatelessWidget {
         title: att.isLate ? 'Terlambat' : 'Hadir',
         subtitle: 'Kehadiran divalidasi guru. Jam scan belum tercatat.',
         icon: Icons.verified_rounded,
-        dotColor: const Color(0xFF34D399),
-        gradientColors: [const Color(0xFF059669), const Color(0xFF047857)],
+
+        gradientColors: [const Color(0xFF047857), const Color(0xFF166534)],
         shadowColor: const Color(0xFF059669),
       );
     }
@@ -447,8 +410,8 @@ class LiveAttendanceCard extends StatelessWidget {
         title: 'Sudah Pulang',
         subtitle: 'Ananda telah menyelesaikan kegiatan belajar hari ini.',
         icon: Icons.home_rounded,
-        dotColor: const Color(0xFF00E5FF),
-        gradientColors: [const Color(0xFF0284C7), const Color(0xFF0369A1)],
+
+        gradientColors: [const Color(0xFF0369A1), const Color(0xFF075985)],
         shadowColor: const Color(0xFF0284C7),
       );
     }
@@ -461,8 +424,8 @@ class LiveAttendanceCard extends StatelessWidget {
               ? 'Ananda tercatat terlambat.'
               : 'Ananda tiba terlambat ${att.lateMinutes} menit di sekolah.',
           icon: Icons.warning_amber_rounded,
-          dotColor: const Color(0xFFFBBF24),
-          gradientColors: [const Color(0xFFD97706), const Color(0xFFB45309)],
+
+          gradientColors: [const Color(0xFFB45309), const Color(0xFF92400E)],
           shadowColor: const Color(0xFFD97706),
         );
       }
@@ -470,8 +433,8 @@ class LiveAttendanceCard extends StatelessWidget {
         title: 'Di Sekolah (Tepat Waktu)',
         subtitle: 'Alhamdulillah, Ananda hadir tepat waktu dan sedang belajar.',
         icon: Icons.check_circle_rounded,
-        dotColor: const Color(0xFF34D399),
-        gradientColors: [const Color(0xFF059669), const Color(0xFF047857)],
+
+        gradientColors: [const Color(0xFF047857), const Color(0xFF166534)],
         shadowColor: const Color(0xFF059669),
       );
     }
@@ -483,8 +446,8 @@ class LiveAttendanceCard extends StatelessWidget {
             ? att.keterangan!
             : 'Tercatat izin sakit untuk hari ini.',
         icon: Icons.medical_services_rounded,
-        dotColor: const Color(0xFF60A5FA),
-        gradientColors: [const Color(0xFF2563EB), const Color(0xFF1D4ED8)],
+
+        gradientColors: [const Color(0xFF1D4ED8), const Color(0xFF1E40AF)],
         shadowColor: const Color(0xFF2563EB),
       );
     }
@@ -496,8 +459,8 @@ class LiveAttendanceCard extends StatelessWidget {
             ? att.keterangan!
             : 'Tercatat izin tidak masuk sekolah hari ini.',
         icon: Icons.assignment_rounded,
-        dotColor: const Color(0xFFC084FC),
-        gradientColors: [const Color(0xFF7C3AED), const Color(0xFF6D28D9)],
+
+        gradientColors: [const Color(0xFF6D28D9), const Color(0xFF5B21B6)],
         shadowColor: const Color(0xFF7C3AED),
       );
     }
@@ -509,8 +472,8 @@ class LiveAttendanceCard extends StatelessWidget {
             ? att.keterangan!
             : 'Ananda tercatat tidak hadir / alfa hari ini.',
         icon: Icons.cancel_rounded,
-        dotColor: const Color(0xFFEF4444),
-        gradientColors: [const Color(0xFFDC2626), const Color(0xFF991B1B)],
+
+        gradientColors: [const Color(0xFFB91C1C), const Color(0xFF991B1B)],
         shadowColor: const Color(0xFFDC2626),
       );
     }
@@ -519,7 +482,7 @@ class LiveAttendanceCard extends StatelessWidget {
       title: 'Menunggu Presensi',
       subtitle: 'Belum ada catatan presensi masuk hari ini.',
       icon: Icons.schedule_rounded,
-      dotColor: const Color(0xFF94A3B8),
+
       gradientColors: [const Color(0xFF334155), const Color(0xFF1E293B)],
       shadowColor: const Color(0xFF334155),
     );
@@ -530,7 +493,6 @@ class _StatusConfig {
   final String title;
   final String subtitle;
   final IconData icon;
-  final Color dotColor;
   final List<Color> gradientColors;
   final Color shadowColor;
 
@@ -538,7 +500,6 @@ class _StatusConfig {
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.dotColor,
     required this.gradientColors,
     required this.shadowColor,
   });

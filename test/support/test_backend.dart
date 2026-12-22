@@ -29,6 +29,7 @@ class TestBackend {
   bool rejectPush = false;
   String childStatus = 'aktif';
   List<Map<String, dynamic>>? linkedChildren;
+  List<Map<String, dynamic>>? classStudents;
   Future<http.Response> Function(http.Request)? attendanceResponder;
   Future<http.Response> Function(http.Request)? inboxResponder;
   Future<http.Response> Function(http.Request)? identityResponder;
@@ -137,6 +138,11 @@ class TestBackend {
     }
     if (method == 'POST' && path == '/rest/v1/rpc/siab_pending_surat_count') {
       return _json(request, 0);
+    }
+    if (method == 'POST' &&
+        path == '/rest/v1/rpc/siab_kelas_today' &&
+        classStudents != null) {
+      return _json(request, classStudents);
     }
     if (method == 'POST' && path == '/rest/v1/rpc/siab_my_push_identity') {
       return identityResponder != null

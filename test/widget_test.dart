@@ -81,9 +81,9 @@ void main() {
     tester,
   ) async {
     await openApp(tester);
-    await tapButton(tester, 'MASUK SEBAGAI GURU');
+    await tapButton(tester, 'MASUK');
     expect(find.text('Email tidak boleh kosong'), findsOneWidget);
-    expect(find.text('Password tidak boleh kosong'), findsOneWidget);
+    expect(find.text('Kata sandi tidak boleh kosong'), findsOneWidget);
     expect(backend.requests, isEmpty);
   });
 
@@ -92,9 +92,9 @@ void main() {
   ) async {
     await openApp(tester);
     await enterCredentials(tester, email: 'bukan-email', password: '123');
-    await tapButton(tester, 'MASUK SEBAGAI GURU');
+    await tapButton(tester, 'MASUK');
     expect(find.text('Format email tidak valid'), findsOneWidget);
-    expect(find.text('Password minimal 6 karakter'), findsOneWidget);
+    expect(find.text('Kata sandi minimal 6 karakter'), findsOneWidget);
     expect(backend.requests, isEmpty);
   });
 
@@ -112,7 +112,7 @@ void main() {
     backend.rejectLogin = true;
     await openApp(tester);
     await enterCredentials(tester);
-    await tapButton(tester, 'MASUK SEBAGAI GURU');
+    await tapButton(tester, 'MASUK');
     expect(
       find.text('Email atau kata sandi salah. Silakan periksa kembali.'),
       findsOneWidget,
@@ -129,7 +129,7 @@ void main() {
     backend.role = 'admin';
     await openApp(tester);
     await enterCredentials(tester, email: '  admin@example.test  ');
-    await tapButton(tester, 'MASUK SEBAGAI GURU');
+    await tapButton(tester, 'MASUK');
     final loginRequest = backend.requests.first;
     expect(loginRequest.method, 'POST');
     expect(loginRequest.url.path, '/auth/v1/token');
@@ -204,7 +204,7 @@ void main() {
     await openApp(tester);
     await tapButton(tester, 'Wali Murid');
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Email atau nomor HP terdaftar'),
+      find.widgetWithText(TextFormField, 'Kontak'),
       '99000001',
     );
     tester.testTextInput.hide();
@@ -223,7 +223,7 @@ void main() {
       await openApp(tester);
       await tapButton(tester, 'Wali Murid');
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Email atau nomor HP terdaftar'),
+        find.widgetWithText(TextFormField, 'Kontak'),
         'wali@example.test',
       );
       tester.testTextInput.hide();
@@ -340,7 +340,7 @@ void main() {
       };
       await openApp(tester);
       await enterCredentials(tester, email: 'admin@example.test');
-      await tapButton(tester, 'MASUK SEBAGAI GURU');
+      await tapButton(tester, 'MASUK');
     } finally {
       debugPrint = original;
     }

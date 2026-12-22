@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/ui/animated_counter.dart';
+import '../../core/ui/adaptive_tile_wrap.dart';
 import '../../core/ui/bouncing_widget.dart';
 import '../../core/ui/screen_activity.dart';
 import '../../data/models/models.dart';
@@ -165,6 +166,10 @@ class _DashboardViewState extends State<_DashboardView>
     return Scaffold(
       backgroundColor: const Color(0xFFF1F5F9), // Slate light
       appBar: AppBar(
+        toolbarHeight: MediaQuery.textScalerOf(
+          context,
+        ).scale(40).clamp(56.0, double.infinity),
+        titleSpacing: 4,
         leading: _selectedKelas != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -175,9 +180,11 @@ class _DashboardViewState extends State<_DashboardView>
             : null,
         title: Text(
           _selectedKelas ?? 'Dashboard Guru',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontWeight: FontWeight.w800,
-            fontSize: 18,
+            fontSize: 16,
             color: Color(0xFF0F172A),
           ),
         ),
@@ -381,44 +388,13 @@ class _DashboardViewState extends State<_DashboardView>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    const Flexible(
-                                      child: Text(
-                                        'Persetujuan Izin / Sakit',
-                                        style: TextStyle(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF1E293B),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    if (logic.pendingSuratCount > 0) ...[
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFEF4444),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '${logic.pendingSuratCount} Menunggu',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
+                                const Text(
+                                  'Persetujuan Izin / Sakit',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF1E293B),
+                                  ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
@@ -426,7 +402,7 @@ class _DashboardViewState extends State<_DashboardView>
                                       ? 'Ada ${logic.pendingSuratCount} pengajuan surat butuh persetujuan Anda'
                                       : 'Tinjau permohonan surat izin/sakit siswa',
                                   style: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: 12,
                                     color: logic.pendingSuratCount > 0
                                         ? const Color(0xFF4F46E5)
                                         : const Color(0xFF64748B),
@@ -451,8 +427,10 @@ class _DashboardViewState extends State<_DashboardView>
                   const SizedBox(height: 20),
 
                   // Section Title
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       const Text(
                         'Ringkasan Kelas Hari Ini',
@@ -529,67 +507,53 @@ class _DashboardViewState extends State<_DashboardView>
   }
 
   Widget _buildHeaderGreeting(String? guruName) {
-    final now = DateTime.now();
-    final dateStr = DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(now);
+    final dateStr = DateFormat(
+      'EEEE, d MMMM yyyy',
+      'id_ID',
+    ).format(DateTime.now());
 
-    return Container(
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _getGreeting(),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF2563EB),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  guruName ?? 'Bapak/Ibu Guru',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+          Text(
+            _getGreeting(),
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1D4ED8),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade200),
+          const SizedBox(height: 2),
+          Text(
+            guruName ?? 'Bapak/Ibu Guru',
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.calendar_today_rounded,
-                  size: 13,
-                  color: Color(0xFF64748B),
-                ),
-                const SizedBox(width: 6),
-                Text(
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(
+                Icons.calendar_today_rounded,
+                size: 14,
+                color: Color(0xFF475569),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
                   dateStr,
                   style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11,
+                    fontSize: 12,
                     color: Color(0xFF475569),
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -863,7 +827,7 @@ class _AttendanceHeroCard extends StatelessWidget {
           colors: [
             Color(0xFF1E3A8A), // Deep Navy
             Color(0xFF2563EB), // Royal Blue
-            Color(0xFF3B82F6), // Vibrant Blue
+            Color(0xFF1D4ED8), // Royal Blue
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -877,10 +841,9 @@ class _AttendanceHeroCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
-        children: [
-          // Animated Glowing Progress Ring
-          AnimatedAttendanceRing(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final ring = AnimatedAttendanceRing(
             rate: rate,
             size: 84,
             strokeWidth: 9,
@@ -888,51 +851,63 @@ class _AttendanceHeroCard extends StatelessWidget {
               Color(0xFF67E8F9), // Cyan
               Color(0xFF34D399), // Emerald
             ],
-          ),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'PRESENSI KESELURUHAN',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
+          );
+          final details = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Kehadiran Siswa Aktif',
+                child: const Text(
+                  'PRESENSI KESELURUHAN',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.5,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  totalSiswa > 0
-                      ? '$totalHadir dari $totalSiswa siswa aktif hadir hari ini'
-                      : 'Akumulasi kehadiran siswa aktif hari ini',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Kehadiran Siswa Aktif',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
                 ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                totalSiswa > 0
+                    ? '$totalHadir dari $totalSiswa siswa aktif hadir hari ini'
+                    : 'Akumulasi kehadiran siswa aktif hari ini',
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+            ],
+          );
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          if (constraints.maxWidth < 220 * scale) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(child: ring),
+                const SizedBox(height: 12),
+                details,
               ],
-            ),
-          ),
-        ],
+            );
+          }
+          return Row(
+            children: [
+              ring,
+              const SizedBox(width: 16),
+              Expanded(child: details),
+            ],
+          );
+        },
       ),
     );
   }
@@ -968,62 +943,39 @@ class _ClassSummaryCard extends StatelessWidget {
           child: Column(
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.groups_rounded,
-                          color: Color(0xFF2563EB),
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            data.namaKelas,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF1E293B),
-                            ),
-                          ),
-                          Text(
-                            '${data.totalSiswa} Siswa Aktif',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                  const Icon(
+                    Icons.groups_rounded,
+                    color: Color(0xFF2563EB),
+                    size: 24,
                   ),
-                  const Row(
-                    children: [
-                      Text(
-                        'Buka',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF2563EB),
-                          fontWeight: FontWeight.bold,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          data.namaKelas,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1E293B),
+                          ),
                         ),
-                      ),
-                      SizedBox(width: 2),
-                      Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 12,
-                        color: Color(0xFF2563EB),
-                      ),
-                    ],
+                        Text(
+                          '${data.totalSiswa} Siswa Aktif',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 16,
+                    color: Color(0xFF2563EB),
                   ),
                 ],
               ),
@@ -1031,37 +983,38 @@ class _ClassSummaryCard extends StatelessWidget {
                 padding: EdgeInsets.symmetric(vertical: 14),
                 child: Divider(height: 1),
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+              AdaptiveTileWrap(
+                minTileWidth: 85,
+                maxColumns: 3,
                 children: [
                   _StatItem(
                     'Hadir',
                     data.onTimeCount,
-                    const Color(0xFF10B981),
+                    StatusColors.getAttendanceTextColor('hadir'),
                     Icons.check_circle_outline_rounded,
                   ),
                   _StatItem(
                     'Telat',
                     data.terlambat,
-                    const Color(0xFFF59E0B),
+                    StatusColors.getAttendanceTextColor('terlambat'),
                     Icons.schedule_rounded,
                   ),
                   _StatItem(
                     'Sakit',
                     data.sakit,
-                    const Color(0xFF3B82F6),
+                    StatusColors.getAttendanceTextColor('sakit'),
                     Icons.healing_rounded,
                   ),
                   _StatItem(
                     'Izin',
                     data.izin,
-                    const Color(0xFF8B5CF6),
+                    StatusColors.getAttendanceTextColor('izin'),
                     Icons.assignment_outlined,
                   ),
                   _StatItem(
                     'Alfa',
                     data.alfa,
-                    const Color(0xFFEF4444),
+                    StatusColors.getAttendanceTextColor('alfa'),
                     Icons.cancel_outlined,
                   ),
                 ],
@@ -1092,11 +1045,12 @@ class _StatItem extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Wrap(
+            spacing: 4,
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 4),
+              Icon(icon, size: 16, color: color),
               AnimatedCountText(
                 value: value,
                 style: TextStyle(
@@ -1111,9 +1065,9 @@ class _StatItem extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: color.withValues(alpha: 0.85),
+              color: color,
             ),
           ),
         ],
