@@ -63,6 +63,8 @@ Untuk menghentikan worker sebelum perubahan konfigurasi atau saat menyalin datab
 
 Pengujian lokal menggunakan HTTP sintetis dan PostgreSQL PGlite. Verifikasi delivery nyata memerlukan konfigurasi provider dan worker yang sudah aktif. Claim target memeriksa relasi terbaru. Pesan yang sudah diterima provider sebelum pencabutan relasi masih dapat sampai ke perangkat, sehingga isi pesan dibuat umum untuk meminimalkan data yang terlihat.
 
+Perbaikan pengelolaan profil, jumlah surat, pagination dan lifecycle polling dilanjutkan pada [tahap 6](PROFILE_PERFORMANCE_STAGE_6.md) setelah migrasi 005.
+
 ```powershell
 flutter test --no-pub
 flutter analyze --no-pub
