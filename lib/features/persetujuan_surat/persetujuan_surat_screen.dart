@@ -9,6 +9,7 @@ import '../../core/mutation_request.dart';
 import '../../core/ui/bouncing_widget.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/repositories.dart';
+import '../../data/services/supabase_service.dart';
 
 /// Screen for Teachers / Homeroom teachers to approve/reject student leave & sick requests
 class PersetujuanSuratScreen extends StatefulWidget {
@@ -31,61 +32,131 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
   String? _loadError;
   final _decisionRequestIds = <String, String>{};
   List<SuratPengajuan> _allSurat = [];
+  int _activeTab = 0;
+  int _loadGeneration = 0;
+  int? _pendingCount;
+  bool _hasMore = false;
+  bool _loadingMore = false;
+  String? _pageError;
+  Future<void>? _loadRequest;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(() {
-      if (!_tabController.indexIsChanging) setState(() {});
+      if (_tabController.index == _activeTab || !mounted) return;
+      _loadGeneration++;
+      _loadRequest = null;
+      setState(() {
+        _activeTab = _tabController.index;
+        _allSurat = [];
+        _hasMore = false;
+      });
+      _loadData(refreshCount: _pendingCount == null);
     });
     _loadData();
   }
 
   @override
   void dispose() {
+    _loadGeneration++;
     _tabController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    if (!mounted) return;
+  Future<void> _loadData({bool append = false, bool refreshCount = true}) {
+    if (!mounted || (append && !_hasMore)) return Future.value();
+    if (_loadRequest != null) return _loadRequest!;
+    final generation = ++_loadGeneration;
+    final tab = _activeTab;
+    final owner = supabaseService.currentUserId;
+    final before = append ? _allSurat.last : null;
+    final future = Future<void>.microtask(
+      () => _fetchPage(generation, tab, owner, before, append, refreshCount),
+    );
+    _loadRequest = future;
+    return future.whenComplete(() {
+      if (identical(_loadRequest, future)) _loadRequest = null;
+    });
+  }
+
+  Future<void> _fetchPage(
+    int generation,
+    int tab,
+    String? owner,
+    SuratPengajuan? before,
+    bool append,
+    bool refreshCount,
+  ) async {
+    bool current() =>
+        mounted &&
+        generation == _loadGeneration &&
+        owner != null &&
+        supabaseService.currentUserId == owner;
+    if (!current()) return;
     setState(() {
-      _isLoading = true;
+      _isLoading = !append;
+      _loadingMore = append;
       _loadError = null;
+      _pageError = null;
     });
     try {
-      final list = await _suratRepository.getDaftarPengajuanGuru(
+      final page = _suratRepository.getDaftarPengajuanGuru(
         kelasId: widget.kelasId,
+        statusFilter: ['menunggu', 'disetujui', 'ditolak', 'semua'][tab],
+        pageSize: SuratRepository.letterPageSize,
+        before: before,
       );
-      if (mounted) {
+      Future<void> updateCount() async {
+        if (append || !refreshCount) return;
+        try {
+          final count = await _suratRepository.getPendingSuratCount(
+            kelasId: widget.kelasId,
+          );
+          if (current()) setState(() => _pendingCount = count);
+        } catch (_) {
+          // An unavailable count must not discard valid letter records.
+        }
+      }
+
+      final countFuture = updateCount();
+      final list = await page;
+      await countFuture;
+      if (current()) {
         setState(() {
-          _allSurat = list;
+          final existingIds = append
+              ? _allSurat.map((item) => item.id).toSet()
+              : <int>{};
+          _allSurat = [
+            if (append) ..._allSurat,
+            ...list
+                .take(SuratRepository.letterPageSize)
+                .where((item) => existingIds.add(item.id)),
+          ];
+          _hasMore = list.length > SuratRepository.letterPageSize;
           _isLoading = false;
+          _loadingMore = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (current()) {
         setState(() {
           _isLoading = false;
-          _loadError = ErrorFormatter.format(e);
+          _loadingMore = false;
+          if (append) {
+            _pageError = ErrorFormatter.format(e);
+          } else {
+            _loadError = ErrorFormatter.format(e);
+          }
         });
       }
     }
   }
 
-  List<SuratPengajuan> _getFilteredList(int tabIndex) {
-    switch (tabIndex) {
-      case 0: // Menunggu
-        return _allSurat.where((s) => s.isPending).toList();
-      case 1: // Disetujui
-        return _allSurat.where((s) => s.isApproved).toList();
-      case 2: // Ditolak
-        return _allSurat.where((s) => s.isRejected).toList();
-      case 3: // Semua
-      default:
-        return _allSurat;
-    }
+  Future<void> _reloadAfterDecision() async {
+    await _loadRequest;
+    if (mounted) await _loadData();
   }
 
   Future<void> _handleApprove(SuratPengajuan item) async {
@@ -194,7 +265,7 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
       _showSnackbar(
         'Surat berhasil disetujui. ${_suratRepository.lastPushStatus.message}',
       );
-      await _loadData();
+      await _reloadAfterDecision();
     } catch (e) {
       _showSnackbar(ErrorFormatter.format(e), isError: true);
       HapticFeedback.vibrate();
@@ -296,7 +367,7 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
       _showSnackbar(
         'Pengajuan surat ditolak. ${_suratRepository.lastPushStatus.message}',
       );
-      await _loadData();
+      await _reloadAfterDecision();
     } catch (e) {
       _showSnackbar(ErrorFormatter.format(e), isError: true);
       HapticFeedback.vibrate();
@@ -345,7 +416,7 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
 
   @override
   Widget build(BuildContext context) {
-    final pendingCount = _allSurat.where((s) => s.isPending).length;
+    final pendingCount = _pendingCount ?? 0;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -385,7 +456,7 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: Colors.white),
-            onPressed: _loadData,
+            onPressed: _isLoading || _loadingMore ? null : _loadData,
           ),
         ],
         bottom: TabBar(
@@ -434,42 +505,43 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
           ],
         ),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _loadError != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_loadError!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: _loadData,
-                      child: const Text('Coba Lagi'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : AbsorbPointer(
-              absorbing: _isDeciding,
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildListTab(0),
-                  _buildListTab(1),
-                  _buildListTab(2),
-                  _buildListTab(3),
-                ],
-              ),
-            ),
+      body: AbsorbPointer(
+        absorbing: _isDeciding,
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildListTab(0),
+            _buildListTab(1),
+            _buildListTab(2),
+            _buildListTab(3),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildListTab(int tabIndex) {
-    final list = _getFilteredList(tabIndex);
+    if (tabIndex != _activeTab) return const SizedBox.shrink();
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_loadError != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_loadError!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _loadData,
+                child: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final list = _allSurat;
 
     if (list.isEmpty) {
       return Center(
@@ -511,9 +583,24 @@ class _PersetujuanSuratScreenState extends State<PersetujuanSuratScreen>
       onRefresh: _loadData,
       child: ListView.separated(
         padding: const EdgeInsets.all(18),
-        itemCount: list.length,
+        itemCount: list.length + (_hasMore ? 1 : 0),
         separatorBuilder: (_, __) => const SizedBox(height: 14),
         itemBuilder: (context, index) {
+          if (index == list.length) {
+            return Column(
+              children: [
+                if (_pageError != null)
+                  Text(_pageError!, textAlign: TextAlign.center),
+                if (_loadingMore)
+                  const CircularProgressIndicator()
+                else
+                  OutlinedButton(
+                    onPressed: () => _loadData(append: true),
+                    child: const Text('Muat Surat Lainnya'),
+                  ),
+              ],
+            );
+          }
           final item = list[index];
           return _buildSuratCard(item);
         },
