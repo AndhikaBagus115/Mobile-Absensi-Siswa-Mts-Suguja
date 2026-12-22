@@ -10,6 +10,8 @@ class BouncingWidget extends StatefulWidget {
   final Duration duration;
   final bool enableHaptic;
   final BorderRadius? borderRadius;
+  final bool? selected;
+  final String? semanticLabel;
 
   const BouncingWidget({
     super.key,
@@ -19,6 +21,8 @@ class BouncingWidget extends StatefulWidget {
     this.duration = const Duration(milliseconds: 120),
     this.enableHaptic = true,
     this.borderRadius,
+    this.selected,
+    this.semanticLabel,
   });
 
   @override
@@ -29,6 +33,7 @@ class _BouncingWidgetState extends State<BouncingWidget>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _scaleAnimation;
+  bool _focused = false;
 
   @override
   void initState() {
@@ -38,14 +43,14 @@ class _BouncingWidgetState extends State<BouncingWidget>
       duration: widget.duration,
       reverseDuration: widget.duration,
     );
-    _scaleAnimation = Tween<double>(
-      begin: 1.0,
-      end: widget.scaleFactor,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeOutBack,
-    ));
+    _scaleAnimation = Tween<double>(begin: 1.0, end: widget.scaleFactor)
+        .animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeOutBack,
+          ),
+        );
   }
 
   @override
@@ -54,44 +59,49 @@ class _BouncingWidgetState extends State<BouncingWidget>
     super.dispose();
   }
 
-  void _onTapDown(TapDownDetails details) {
-    if (widget.onTap != null) {
-      if (widget.enableHaptic) {
-        HapticFeedback.lightImpact();
-      }
-      _controller.forward();
-    }
-  }
-
-  void _onTapUp(TapUpDetails details) {
-    if (widget.onTap != null) {
-      _controller.reverse();
-    }
-  }
-
-  void _onTapCancel() {
-    if (widget.onTap != null) {
-      _controller.reverse();
-    }
+  void _activate() {
+    if (widget.enableHaptic) HapticFeedback.lightImpact();
+    widget.onTap?.call();
   }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: _onTapDown,
-      onTapUp: _onTapUp,
-      onTapCancel: _onTapCancel,
-      onTap: widget.onTap,
-      child: AnimatedBuilder(
-        animation: _scaleAnimation,
-        builder: (context, child) {
-          return Transform.scale(
-            scale: _scaleAnimation.value,
-            child: child,
-          );
-        },
-        child: widget.child,
+    final radius = widget.borderRadius ?? BorderRadius.circular(12);
+    final enabled = widget.onTap != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      selected: widget.selected,
+      label: widget.semanticLabel,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: enabled ? _activate : null,
+          onFocusChange: (focused) => setState(() => _focused = focused),
+          onHighlightChanged: (pressed) {
+            if (pressed && !MediaQuery.disableAnimationsOf(context)) {
+              _controller.forward();
+            } else {
+              _controller.reverse();
+            }
+          },
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: _focused && enabled
+                  ? Border.all(color: const Color(0xFF1D4ED8), width: 2)
+                  : null,
+            ),
+            child: AnimatedBuilder(
+              animation: _scaleAnimation,
+              builder: (context, child) =>
+                  Transform.scale(scale: _scaleAnimation.value, child: child),
+              child: widget.child,
+            ),
+          ),
+        ),
       ),
     );
   }
