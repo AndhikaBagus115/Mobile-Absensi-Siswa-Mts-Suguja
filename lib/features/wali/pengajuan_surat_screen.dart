@@ -15,6 +15,7 @@ import '../../core/mutation_request.dart';
 import '../../core/ui/bouncing_widget.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/repositories.dart';
+import '../../data/services/supabase_service.dart';
 
 class PengajuanSuratScreen extends StatefulWidget {
   final ChildProfile child;
@@ -44,6 +45,12 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
   String? _submissionSignature;
   String? _submissionRequestId;
   List<SuratPengajuan> _history = [];
+  bool _historyLoaded = false;
+  bool _hasMoreHistory = false;
+  bool _loadingMoreHistory = false;
+  String? _historyPageError;
+  Future<void>? _historyRequest;
+  int _historyGeneration = 0;
 
   @override
   void initState() {
@@ -53,37 +60,94 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
       initialIndex: widget.child.isActive ? 0 : 1,
       vsync: this,
     );
-    _loadHistory();
+    _tabController.addListener(() {
+      if (_tabController.index == 1 &&
+          !_historyLoaded &&
+          _historyRequest == null) {
+        _loadHistory();
+      }
+    });
+    if (_tabController.index == 1) _loadHistory();
   }
 
   @override
   void dispose() {
+    _historyGeneration++;
     _tabController.dispose();
     _keteranganController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadHistory() async {
-    if (!mounted) return;
+  Future<void> _loadHistory({bool append = false}) {
+    if (!mounted || (append && !_hasMoreHistory)) return Future.value();
+    if (_historyRequest != null) return _historyRequest!;
+    final generation = ++_historyGeneration;
+    final owner = supabaseService.currentUserId;
+    final childId = widget.child.id;
+    final before = append ? _history.last : null;
+    final future = Future<void>.microtask(
+      () => _fetchHistory(generation, owner, childId, before, append),
+    );
+    _historyRequest = future;
+    return future.whenComplete(() {
+      if (identical(_historyRequest, future)) _historyRequest = null;
+    });
+  }
+
+  Future<void> _fetchHistory(
+    int generation,
+    String? owner,
+    int childId,
+    SuratPengajuan? before,
+    bool append,
+  ) async {
+    bool current() =>
+        mounted &&
+        generation == _historyGeneration &&
+        owner != null &&
+        supabaseService.currentUserId == owner &&
+        widget.child.id == childId;
+    if (!current()) return;
     setState(() {
-      _isLoadingHistory = true;
+      _isLoadingHistory = !append;
+      _loadingMoreHistory = append;
       _historyError = null;
+      _historyPageError = null;
     });
     try {
       final list = await _suratRepository.getRiwayatSuratBySiswa(
-        widget.child.id,
+        childId,
+        pageSize: SuratRepository.letterPageSize,
+        before: before,
       );
-      if (mounted) {
+      if (current()) {
         setState(() {
-          _history = list;
+          final existingIds = append
+              ? _history.map((item) => item.id).toSet()
+              : <int>{};
+          _history = [
+            if (append) ..._history,
+            ...list
+                .take(SuratRepository.letterPageSize)
+                .where((item) => existingIds.add(item.id)),
+          ];
+          _historyLoaded = true;
+          _hasMoreHistory = list.length > SuratRepository.letterPageSize;
           _isLoadingHistory = false;
+          _loadingMoreHistory = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (current()) {
         setState(() {
           _isLoadingHistory = false;
-          _historyError = ErrorFormatter.format(e);
+          _loadingMoreHistory = false;
+          _historyLoaded = true;
+          if (append) {
+            _historyPageError = ErrorFormatter.format(e);
+          } else {
+            _historyError = ErrorFormatter.format(e);
+          }
         });
       }
     }
@@ -191,6 +255,8 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
       });
 
       // Reload history & switch to history tab
+      await _historyRequest;
+      if (!mounted) return;
       await _loadHistory();
       if (mounted) _tabController.animateTo(1);
     } catch (e) {
@@ -934,9 +1000,24 @@ class _PengajuanSuratScreenState extends State<PengajuanSuratScreen>
       onRefresh: _loadHistory,
       child: ListView.separated(
         padding: const EdgeInsets.all(20),
-        itemCount: _history.length,
+        itemCount: _history.length + (_hasMoreHistory ? 1 : 0),
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
+          if (index == _history.length) {
+            return Column(
+              children: [
+                if (_historyPageError != null)
+                  Text(_historyPageError!, textAlign: TextAlign.center),
+                if (_loadingMoreHistory)
+                  const CircularProgressIndicator()
+                else
+                  OutlinedButton(
+                    onPressed: () => _loadHistory(append: true),
+                    child: const Text('Muat Surat Lainnya'),
+                  ),
+              ],
+            );
+          }
           final item = _history[index];
           return _buildHistoryCard(item);
         },

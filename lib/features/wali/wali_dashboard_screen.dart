@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
+import '../../core/refresh_scheduler.dart';
+import '../../core/ui/screen_activity.dart';
 import '../../core/school_clock.dart';
 import '../../data/services/supabase_service.dart';
 import 'package:intl/intl.dart';
@@ -29,7 +31,7 @@ class WaliDashboardScreen extends StatefulWidget {
 }
 
 class _WaliDashboardScreenState extends State<WaliDashboardScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, ScreenActivity<WaliDashboardScreen> {
   final _waliRepository = WaliRepository();
 
   List<ChildProfile> _children = [];
@@ -51,53 +53,54 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
   int _unreadNotifCount = 0;
 
   bool _isLoading = true;
-  Timer? _autoRefreshTimer;
+  late final _poller = RefreshScheduler(
+    _pollChild,
+    const Duration(seconds: UiConstants.autoRefreshSeconds),
+  );
+  bool _hasBeenActive = false;
+  int _pollCycles = 0;
+  bool _unreadNeedsRefresh = true;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _loadInitialData();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _stopAutoRefresh();
+    _poller.stop();
     _generation++;
     super.dispose();
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!mounted) return;
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      _stopAutoRefresh();
-    } else if (state == AppLifecycleState.resumed) {
+  void onScreenActivityChanged(bool active) {
+    if (!active) {
+      _poller.stop();
+      return;
+    }
+    if (_activeChild != null && !_isLoading) {
+      _poller.start();
+      if (_hasBeenActive) unawaited(_refreshAfterCurrent());
       unawaited(waliStorageService.syncOneSignalTags(_children));
-      if (_activeChild != null && !_isLoading) {
-        _fetchChildData(_activeChild!, isBackground: true);
-      }
-      _startAutoRefresh();
+    }
+    _hasBeenActive = true;
+  }
+
+  Future<void> _pollChild() async {
+    final child = _activeChild;
+    if (child != null && mounted && screenIsActive && !_isLoading) {
+      await _fetchChildData(child, isBackground: true);
     }
   }
 
-  void _startAutoRefresh() {
-    _autoRefreshTimer?.cancel();
-    _autoRefreshTimer = Timer.periodic(
-      const Duration(seconds: UiConstants.autoRefreshSeconds),
-      (_) {
-        if (_activeChild != null && mounted && !_isLoading) {
-          _fetchChildData(_activeChild!, isBackground: true);
-        }
-      },
-    );
-  }
-
-  void _stopAutoRefresh() {
-    _autoRefreshTimer?.cancel();
-    _autoRefreshTimer = null;
+  Future<void> _refreshAfterCurrent() async {
+    await _request;
+    final child = _activeChild;
+    if (mounted && screenIsActive && child != null) {
+      await _fetchChildData(child);
+    }
   }
 
   Future<void> _loadInitialData() async {
@@ -119,7 +122,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
         _isLoading = false;
       });
       await _fetchChildData(child);
-      if (mounted) _startAutoRefresh();
+      if (mounted && screenIsActive) _poller.start();
     } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -137,6 +140,17 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
     final year = _selectedMonth.year;
     final scope = (child.id, month, year, SchoolClock.key(day));
     if (_requestScope == scope && _request != null) return _request!;
+    final full = !isBackground || _requestScope != scope;
+    if (full) {
+      _pollCycles = 0;
+    } else {
+      _pollCycles++;
+    }
+    final refreshMonth =
+        full || _monthlyStats == null || _monthlyStale || _pollCycles % 6 == 0;
+    final refreshUnread = full || _unreadNeedsRefresh || _pollCycles % 3 == 0;
+    final refreshProfile =
+        full || _unlinkedChildren.contains(child.id) || _pollCycles % 6 == 0;
     final token = ++_generation;
     final owner = supabaseService.currentUserId;
     bool current() =>
@@ -149,7 +163,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
       _scopeDate = day;
       _refreshing = true;
       _dailyError = null;
-      _monthlyError = null;
+      if (refreshMonth) _monthlyError = null;
     });
     _requestScope = scope;
     final request = _loadScope(
@@ -158,7 +172,9 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
       month,
       year,
       current,
-      isBackground: isBackground,
+      refreshProfile: refreshProfile,
+      refreshMonth: refreshMonth,
+      refreshUnread: refreshUnread,
     );
     _request = request;
     return request.whenComplete(() {
@@ -174,9 +190,11 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
     int month,
     int year,
     bool Function() current, {
-    required bool isBackground,
+    required bool refreshProfile,
+    required bool refreshMonth,
+    required bool refreshUnread,
   }) async {
-    if (!isBackground || _unlinkedChildren.contains(child.id)) {
+    if (refreshProfile) {
       final cachedToday = await waliStorageService.getCachedTodayAttendance(
         child.id,
       );
@@ -208,6 +226,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
           setState(() {
             _todayAttendance = null;
             _monthlyStats = null;
+            _unreadNotifCount = 0;
             _dailyError = _monthlyError =
                 'Akses anak tidak tersedia. Hubungi admin sekolah.';
           });
@@ -233,7 +252,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
       }
     }
     if (!current()) return;
-    Future<void> loadDaily() async {
+    Future<bool> loadDaily() async {
       try {
         final fresh = await _waliRepository.getTodayAttendance(
           child.id,
@@ -241,13 +260,23 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
         );
         if (!current() ||
             SchoolClock.key(SchoolClock.date()) != SchoolClock.key(day)) {
-          return;
+          return false;
         }
+        final previous = _todayAttendance;
+        // Monthly classifications only depend on the recorded status/arrival.
+        final changed =
+            previous == null ||
+            previous.id != fresh.id ||
+            previous.status != fresh.status ||
+            previous.isLate != fresh.isLate ||
+            previous.lateEstimated != fresh.lateEstimated ||
+            previous.latenessKnown != fresh.latenessKnown;
         setState(() {
           _todayAttendance = fresh;
           _dailyStale = false;
         });
         await waliStorageService.cacheTodayAttendance(child.id, fresh);
+        return changed;
       } catch (_) {
         if (current()) {
           setState(() {
@@ -255,10 +284,15 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
             _dailyError = 'Presensi hari ini belum dapat dimuat.';
           });
         }
+        // Check the monthly read on a daily failure so the stale status is
+        // based on its own response rather than a guessed network condition.
+        return true;
       }
     }
 
     Future<void> loadMonthly() async {
+      if (!current()) return;
+      setState(() => _monthlyError = null);
       try {
         final fresh = await _waliRepository.getMonthlyAttendanceStats(
           siswaId: child.id,
@@ -287,11 +321,32 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
     }
 
     Future<void> updateUnread() async {
-      final count = await _waliRepository.getUnreadNotificationCount(child);
-      if (current()) setState(() => _unreadNotifCount = count);
+      if (!refreshUnread) return;
+      try {
+        final count = await _waliRepository.getUnreadNotificationCount(child);
+        if (current()) {
+          setState(() {
+            _unreadNotifCount = count;
+            _unreadNeedsRefresh = false;
+          });
+        }
+      } catch (_) {
+        if (current()) _unreadNeedsRefresh = true;
+      }
     }
 
-    await Future.wait([loadDaily(), loadMonthly(), updateUnread()]);
+    final daily = loadDaily();
+    final monthly = refreshMonth
+        ? loadMonthly()
+        : daily.then((changed) async {
+            if (changed &&
+                month == day.month &&
+                year == day.year &&
+                current()) {
+              await loadMonthly();
+            }
+          });
+    await Future.wait([daily, monthly, updateUnread()]);
   }
 
   Future<void> _handleChildSwitch(ChildProfile newChild) async {
@@ -697,9 +752,6 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
                   builder: (_) => PengajuanSuratScreen(child: _activeChild!),
                 ),
               );
-              if (_activeChild != null && mounted) {
-                _fetchChildData(_activeChild!);
-              }
             },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -784,11 +836,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
                         builder: (_) =>
                             WaliNotificationsScreen(child: _activeChild!),
                       ),
-                    ).then((_) {
-                      if (mounted && _activeChild != null) {
-                        _fetchChildData(_activeChild!);
-                      }
-                    });
+                    );
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(

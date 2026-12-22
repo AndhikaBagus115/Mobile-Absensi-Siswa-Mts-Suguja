@@ -34,6 +34,8 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
   final _imagePicker = ImagePicker();
   File? _selectedAvatarFile;
   String? _currentAvatarUrl;
+  bool _avatarChanged = false;
+  String? _uploadedAvatarUrl;
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -59,6 +61,7 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
   }
 
   Future<void> _loadProfile() async {
+    if (!mounted || _isSaving) return;
     setState(() => _isLoading = true);
     try {
       final profile = await _authRepository.getCurrentGuruProfile();
@@ -69,6 +72,9 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
           _noHpController.text = profile.noHp ?? '';
           _emailController.text = profile.email ?? '';
           _currentAvatarUrl = profile.displayAvatarUrl;
+          _selectedAvatarFile = null;
+          _avatarChanged = false;
+          _uploadedAvatarUrl = null;
           _isLoading = false;
         });
       } else {
@@ -83,6 +89,7 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
   }
 
   Future<void> _pickAvatar(ImageSource source) async {
+    if (_isSaving) return;
     try {
       final picked = await _imagePicker.pickImage(
         source: source,
@@ -106,9 +113,11 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
         minHeight: 500,
       );
 
-      if (compressedFile != null && mounted) {
+      if (compressedFile != null && mounted && !_isSaving) {
         setState(() {
           _selectedAvatarFile = File(compressedFile.path);
+          _avatarChanged = true;
+          _uploadedAvatarUrl = null;
         });
         HapticFeedback.selectionClick();
       }
@@ -118,6 +127,7 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
   }
 
   void _showAvatarOptions() {
+    if (_isSaving) return;
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -155,11 +165,15 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
                     color: const Color(0xFFEFF6FF),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.camera_alt_rounded,
-                      color: Color(0xFF2563EB)),
+                  child: const Icon(
+                    Icons.camera_alt_rounded,
+                    color: Color(0xFF2563EB),
+                  ),
                 ),
-                title: const Text('Ambil Foto dari Kamera',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
+                title: const Text(
+                  'Ambil Foto dari Kamera',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickAvatar(ImageSource.camera);
@@ -172,11 +186,15 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
                     color: const Color(0xFFF3E8FF),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.photo_library_rounded,
-                      color: Color(0xFF8B5CF6)),
+                  child: const Icon(
+                    Icons.photo_library_rounded,
+                    color: Color(0xFF8B5CF6),
+                  ),
                 ),
-                title: const Text('Pilih dari Galeri',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
+                title: const Text(
+                  'Pilih dari Galeri',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _pickAvatar(ImageSource.gallery);
@@ -190,10 +208,13 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
                       color: const Color(0xFFFEE2E2),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.delete_outline_rounded,
-                        color: Color(0xFFEF4444)),
+                    child: const Icon(
+                      Icons.delete_outline_rounded,
+                      color: Color(0xFFEF4444),
+                    ),
                   ),
-                  title: const Text('Hapus Foto Profil',
+                  title: const Text(
+                    'Hapus Foto Profil',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
                       color: Color(0xFFEF4444),
@@ -204,6 +225,8 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
                     setState(() {
                       _selectedAvatarFile = null;
                       _currentAvatarUrl = null;
+                      _avatarChanged = true;
+                      _uploadedAvatarUrl = null;
                     });
                   },
                 ),
@@ -215,48 +238,99 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
   }
 
   Future<void> _handleSave() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSaving || _formKey.currentState?.validate() != true) return;
+    final original = _guruProfile;
+    final owner = _authRepository.currentUserId;
+    if (original == null || owner == null || original.id != owner) {
+      _showSnackbar(
+        'Profil belum tersedia. Segarkan data terlebih dahulu.',
+        isError: true,
+      );
+      return;
+    }
+    final name = _namaController.text.trim();
+    final phone = _noHpController.text.trim();
+    final phoneChanged = phone != (original.noHp ?? '').trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final file = _selectedAvatarFile;
+    final changeAvatar = _avatarChanged;
+    void checkOwner() {
+      if (_authRepository.currentUserId != owner) {
+        throw AuthException(message: 'Sesi akun berubah.');
+      }
+    }
 
     setState(() => _isSaving = true);
     HapticFeedback.mediumImpact();
+    bool profileSaved = false;
 
     try {
-      String? newAvatarUrl = _currentAvatarUrl;
+      String? newAvatarUrl;
 
       // 1. Upload new avatar if selected
-      if (_selectedAvatarFile != null) {
-        newAvatarUrl = await _authRepository.uploadAvatar(_selectedAvatarFile!);
+      if (file != null) {
+        // Reuse a completed upload if the profile write must be retried.
+        newAvatarUrl =
+            _uploadedAvatarUrl ?? await _authRepository.uploadAvatar(file);
+        checkOwner();
+        if (newAvatarUrl == null || newAvatarUrl.isEmpty) {
+          throw RepositoryException(
+            message: 'Foto profil belum berhasil diunggah.',
+          );
+        }
+        _uploadedAvatarUrl = newAvatarUrl;
       }
 
       // 2. Update Personal Profile (Nama, No HP, Foto URL)
-      await _authRepository.updateProfile(
-        nama: _namaController.text.trim(),
-        noHp: _noHpController.text.trim().isNotEmpty
-            ? _noHpController.text.trim()
-            : null,
+      checkOwner();
+      final stored = await _authRepository.updateProfile(
+        nama: name,
+        noHp: phoneChanged ? phone : null,
+        changeNoHp: phoneChanged,
         fotoUrl: newAvatarUrl,
+        changeAvatar: changeAvatar,
       );
+      profileSaved = true;
+      if (!mounted) return;
+      setState(() {
+        _guruProfile = stored;
+        _namaController.text = stored.nama;
+        _noHpController.text = stored.noHp ?? '';
+        _currentAvatarUrl = stored.displayAvatarUrl;
+        _selectedAvatarFile = null;
+        _avatarChanged = false;
+        _uploadedAvatarUrl = null;
+      });
 
       // 3. Update Email if changed
-      final currentEmail = _guruProfile?.email ?? '';
-      final newEmail = _emailController.text.trim();
-      if (newEmail.isNotEmpty && newEmail != currentEmail) {
-        await _authRepository.updateEmail(newEmail);
+      final emailChanged = email.isNotEmpty && email != (original.email ?? '');
+      if (emailChanged) {
+        checkOwner();
+        await _authRepository.updateEmail(email);
       }
 
       // 4. Update Password if entered
-      final newPassword = _passwordController.text;
-      if (newPassword.isNotEmpty) {
-        await _authRepository.updatePassword(newPassword);
-        _passwordController.clear();
-        _confirmPasswordController.clear();
+      if (password.isNotEmpty) {
+        checkOwner();
+        await _authRepository.updatePassword(password);
+        if (mounted) {
+          _passwordController.clear();
+          _confirmPasswordController.clear();
+        }
       }
 
       HapticFeedback.lightImpact();
       _showSnackbar('Profil Anda berhasil diperbarui!');
-      await _loadProfile();
+      if (emailChanged && mounted) {
+        setState(() => _isSaving = false);
+        await _loadProfile();
+      }
     } catch (e) {
-      _showSnackbar(ErrorFormatter.format(e), isError: true);
+      _showSnackbar(
+        '${profileSaved ? 'Data profil sudah tersimpan. ' : ''}${ErrorFormatter.format(e)}',
+        isError: true,
+      );
       HapticFeedback.vibrate();
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -343,8 +417,9 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
             ),
           ],
         ),
-        backgroundColor:
-            isError ? const Color(0xFFDC2626) : const Color(0xFF10B981),
+        backgroundColor: isError
+            ? const Color(0xFFDC2626)
+            : const Color(0xFF10B981),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: isError ? 4 : 3),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -370,50 +445,58 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: Color(0xFF0F172A)),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: Color(0xFF0F172A),
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: Color(0xFF0F172A)),
             tooltip: 'Segarkan',
-            onPressed: _loadProfile,
+            onPressed: _isSaving || _isLoading ? null : _loadProfile,
           ),
         ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  children: [
-                    // Avatar Header Section
-                    _buildAvatarHeader(),
-                    const SizedBox(height: 24),
+          : AbsorbPointer(
+              absorbing: _isSaving,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    children: [
+                      // Avatar Header Section
+                      _buildAvatarHeader(),
+                      const SizedBox(height: 24),
 
-                    // Data Pribadi Card
-                    _buildDataPribadiCard(),
-                    const SizedBox(height: 18),
+                      // Data Pribadi Card
+                      _buildDataPribadiCard(),
+                      const SizedBox(height: 18),
 
-                    // Daftar Kelas yang Diampu
-                    _buildKelasDiampuCard(),
-                    const SizedBox(height: 18),
+                      // Daftar Kelas yang Diampu
+                      _buildKelasDiampuCard(),
+                      const SizedBox(height: 18),
 
-                    // Akun & Keamanan (Email & Password)
-                    _buildKeamananCard(),
-                    const SizedBox(height: 26),
+                      // Akun & Keamanan (Email & Password)
+                      _buildKeamananCard(),
+                      const SizedBox(height: 26),
 
-                    // Save Button
-                    _buildSaveButton(),
-                    const SizedBox(height: 16),
+                      // Save Button
+                      _buildSaveButton(),
+                      const SizedBox(height: 16),
 
-                    // Logout Tile Button
-                    _buildLogoutButton(),
-                    const SizedBox(height: 32),
-                  ],
+                      // Logout Tile Button
+                      _buildLogoutButton(),
+                      const SizedBox(height: 32),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -462,14 +545,16 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
                 child: CircleAvatar(
                   radius: 46,
                   backgroundColor: const Color(0xFFEFF6FF),
-                  backgroundImage: imageProvider,
-                  child: imageProvider == null
-                      ? const Icon(
-                          Icons.person_rounded,
-                          size: 52,
-                          color: Color(0xFF2563EB),
-                        )
-                      : null,
+                  foregroundImage: imageProvider,
+                  // Keep the default avatar when a legacy image URL fails.
+                  onForegroundImageError: imageProvider == null
+                      ? null
+                      : (_, _) {},
+                  child: const Icon(
+                    Icons.person_rounded,
+                    size: 52,
+                    color: Color(0xFF2563EB),
+                  ),
                 ),
               ),
               Positioned(
@@ -522,8 +607,11 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.verified_user_rounded,
-                    size: 13, color: Color(0xFF67E8F9)),
+                const Icon(
+                  Icons.verified_user_rounded,
+                  size: 13,
+                  color: Color(0xFF67E8F9),
+                ),
                 const SizedBox(width: 6),
                 Text(
                   roleName,
@@ -600,19 +688,25 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
             runSpacing: 8,
             children: classes.map((k) {
               return Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF10B981).withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.3)),
+                    color: const Color(0xFF10B981).withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.groups_rounded,
-                        size: 15, color: Color(0xFF10B981)),
+                    const Icon(
+                      Icons.groups_rounded,
+                      size: 15,
+                      color: Color(0xFF10B981),
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       k,
@@ -704,7 +798,8 @@ class _ProfilGuruScreenState extends State<ProfilGuruScreen> {
                 size: 20,
               ),
               onPressed: () => setState(
-                  () => _obscureConfirmPassword = !_obscureConfirmPassword),
+                () => _obscureConfirmPassword = !_obscureConfirmPassword,
+              ),
             ),
           ),
           validator: (val) {

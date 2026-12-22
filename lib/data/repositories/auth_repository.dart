@@ -193,105 +193,85 @@ class AuthRepository {
   /// Get current user ID
   String? get currentUserId => supabaseService.currentUserId;
 
-  /// Update teacher personal info (nama, no_hp, foto_url)
-  Future<void> updateProfile({
+  /// Update personal fields and return the row actually stored by the server.
+  /// Omitted optional values preserve existing data; an explicit change to null
+  /// clears the corresponding field. Empty strings are normalized to null.
+  Future<Guru> updateProfile({
     required String nama,
     String? noHp,
     String? fotoUrl,
+    bool changeNoHp = false,
+    bool changeAvatar = false,
   }) async {
     final userId = supabaseService.currentUserId;
     if (userId == null) {
       throw AuthException(message: 'User tidak terautentikasi');
     }
 
+    String? normalized(String? value) =>
+        value == null || value.trim().isEmpty ? null : value.trim();
+    final name = nama.trim();
+    if (name.isEmpty) throw ValidationException(message: 'Nama wajib diisi.');
+    final updates = <String, dynamic>{
+      GuruColumns.nama: name,
+      if (changeNoHp || noHp != null) GuruColumns.noHp: normalized(noHp),
+    };
     try {
-      // Attempt 1: Try with all fields including foto_url & avatar_url
-      final fullData = <String, dynamic>{
-        'nama': nama.trim(),
-        if (noHp != null && noHp.isNotEmpty) 'no_hp': noHp.trim(),
-        if (fotoUrl != null && fotoUrl.isNotEmpty) ...{
-          'foto_url': fotoUrl,
-          'avatar_url': fotoUrl,
-        },
-      };
-
-      try {
-        await _client
+      if (changeAvatar || fotoUrl != null) {
+        // Read the actual schema shape before writing. Installations may use
+        // either legacy photo column or both. Never fall back to a partial save.
+        final existing = await _client
             .from(DbTables.guru)
-            .update(fullData)
-            .eq(GuruColumns.id, userId);
-        return;
-      } catch (e) {
-        SafeLog.debug(
-          'auth_repository.authrepo_attempt_1_with_foto_url_avatar_url_failed',
+            .select()
+            .eq(GuruColumns.id, userId)
+            .maybeSingle();
+        if (existing == null || existing[GuruColumns.id] != userId) {
+          throw RepositoryException(message: 'Profil guru belum tersedia.');
+        }
+        final columns = [
+          GuruColumns.fotoUrl,
+          GuruColumns.avatarUrl,
+        ].where(existing.containsKey).toList();
+        if (columns.isEmpty) {
+          throw RepositoryException(
+            message: 'Kolom foto profil belum tersedia pada server.',
+          );
+        }
+        for (final column in columns) {
+          updates[column] = normalized(fotoUrl);
+        }
+      }
+      if (currentUserId != userId) {
+        throw AuthException(message: 'Sesi akun berubah.');
+      }
+      final saved = await _client
+          .from(DbTables.guru)
+          .update(updates)
+          .eq(GuruColumns.id, userId)
+          .select()
+          .maybeSingle();
+      if (currentUserId != userId ||
+          saved == null ||
+          saved[GuruColumns.id] != userId ||
+          updates.entries.any(
+            (entry) =>
+                !saved.containsKey(entry.key) ||
+                saved[entry.key] != entry.value,
+          )) {
+        throw RepositoryException(
+          message:
+              'Perubahan profil belum dapat dipastikan tersimpan. Muat ulang data.',
         );
       }
-
-      // Attempt 2: Try avatar_url only
-      if (fotoUrl != null && fotoUrl.isNotEmpty) {
-        final avatarOnlyData = <String, dynamic>{
-          'nama': nama.trim(),
-          if (noHp != null && noHp.isNotEmpty) 'no_hp': noHp.trim(),
-          'avatar_url': fotoUrl,
-        };
-        try {
-          await _client
-              .from(DbTables.guru)
-              .update(avatarOnlyData)
-              .eq(GuruColumns.id, userId);
-          return;
-        } catch (e) {
-          SafeLog.debug(
-            'auth_repository.authrepo_attempt_2_with_avatar_url_failed',
-          );
-        }
-
-        // Attempt 3: Try foto_url only
-        final fotoOnlyData = <String, dynamic>{
-          'nama': nama.trim(),
-          if (noHp != null && noHp.isNotEmpty) 'no_hp': noHp.trim(),
-          'foto_url': fotoUrl,
-        };
-        try {
-          await _client
-              .from(DbTables.guru)
-              .update(fotoOnlyData)
-              .eq(GuruColumns.id, userId);
-          return;
-        } catch (e) {
-          SafeLog.debug(
-            'auth_repository.authrepo_attempt_3_with_foto_url_failed',
-          );
-        }
-      }
-
-      // Attempt 4: Update nama & no_hp without photo columns
-      final nameAndPhone = <String, dynamic>{
-        'nama': nama.trim(),
-        if (noHp != null && noHp.isNotEmpty) 'no_hp': noHp.trim(),
-      };
-      try {
-        await _client
-            .from(DbTables.guru)
-            .update(nameAndPhone)
-            .eq(GuruColumns.id, userId);
-        return;
-      } catch (e) {
-        SafeLog.debug('auth_repository.authrepo_attempt_4_with_no_hp_failed');
-      }
-
-      // Attempt 5: Just nama
-      await _client
-          .from(DbTables.guru)
-          .update({'nama': nama.trim()})
-          .eq(GuruColumns.id, userId);
-    } on supabase.PostgrestException catch (e) {
+      return Guru.fromJson(saved);
+    } on AppException {
+      rethrow;
+    } catch (error) {
+      SafeLog.debug('auth_repository.profile_update_failed');
       throw RepositoryException(
-        message: 'Gagal memperbarui profil: ${e.message}',
-        originalException: e,
+        message: 'Gagal memperbarui profil. Periksa koneksi dan coba lagi.',
+        originalException: error,
       );
-    } catch (e) {
-      throw RepositoryException(message: 'Gagal memperbarui profil: $e');
     }
   }
 

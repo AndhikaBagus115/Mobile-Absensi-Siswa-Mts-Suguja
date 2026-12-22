@@ -460,11 +460,7 @@ class WaliRepository {
 
   /// Get unread notification count for child
   Future<int> getUnreadNotificationCount(ChildProfile child) async {
-    try {
-      final items = await getNotificationsForChild(child);
-      return items.where((item) => !item.isRead).length;
-    } catch (e) {
-      return 0;
-    }
+    final items = await getNotificationsForChild(child);
+    return items.where((item) => !item.isRead).length;
   }
 }

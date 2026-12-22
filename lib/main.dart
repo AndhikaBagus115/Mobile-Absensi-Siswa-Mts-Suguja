@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'core/constants.dart';
+import 'core/ui/screen_activity.dart';
 import 'data/services/onesignal_service.dart';
 import 'data/services/secure_storage_service.dart';
 import 'data/repositories/auth_repository.dart';
@@ -80,6 +81,7 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigator,
+      navigatorObservers: [screenRouteObserver],
       debugShowCheckedModeBanner: false,
       title: AppConstants.appName,
 

@@ -1,10 +1,12 @@
 import '../../core/safe_log.dart';
+import '../../core/refresh_scheduler.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/repositories.dart';
+import '../../data/services/supabase_service.dart';
 
 /// Logic class for Class (Kelas) screen using ChangeNotifier with search & status filter
 class KelasLogic extends ChangeNotifier {
@@ -25,31 +27,57 @@ class KelasLogic extends ChangeNotifier {
   final TextEditingController searchController = TextEditingController();
 
   // Timer for auto-refresh
-  Timer? _autoRefreshTimer;
+  late final _poller = RefreshScheduler(
+    () => fetchData(isBackground: true),
+    const Duration(seconds: UiConstants.autoRefreshSeconds),
+  );
+  Future<void>? _request;
+  String? _requestClass;
+  int _generation = 0;
+  bool _disposed = false;
+  bool _searchListening = false;
 
   // Current class name
   String currentClassName = '';
 
   void init(String namaKelas) {
+    if (_disposed) return;
+    if (currentClassName != namaKelas) {
+      _generation++;
+      _request = null;
+      _originalList = [];
+      filteredList = [];
+      selectedFilter = 'all';
+    }
     currentClassName = namaKelas;
     fetchData();
-    _startAutoRefresh();
-    searchController.addListener(_applyFilters);
+    if (!_searchListening) {
+      searchController.addListener(_applyFilters);
+      _searchListening = true;
+    }
   }
 
   @override
   void dispose() {
-    _autoRefreshTimer?.cancel();
+    _disposed = true;
+    _generation++;
+    _poller.stop();
     searchController.removeListener(_applyFilters);
     searchController.dispose();
     super.dispose();
   }
 
-  void _startAutoRefresh() {
-    _autoRefreshTimer = Timer.periodic(
-      Duration(seconds: UiConstants.autoRefreshSeconds),
-      (_) => fetchData(isBackground: true),
-    );
+  void startAutoRefresh({bool refresh = false}) {
+    if (_disposed || _poller.isActive) return;
+    _poller.start();
+    if (refresh) unawaited(_refreshAfterCurrent());
+  }
+
+  void stopAutoRefresh() => _poller.stop();
+
+  Future<void> _refreshAfterCurrent() async {
+    await _request;
+    if (!_disposed && _poller.isActive) await fetchData(isBackground: true);
   }
 
   void setFilter(String filter) {
@@ -58,6 +86,7 @@ class KelasLogic extends ChangeNotifier {
   }
 
   void _applyFilters() {
+    if (_disposed) return;
     final query = searchController.text.toLowerCase().trim();
 
     filteredList = _originalList.where((s) {
@@ -97,7 +126,35 @@ class KelasLogic extends ChangeNotifier {
   int get alfaCount =>
       _originalList.where((s) => s.statusAbsensi == 'alfa').length;
 
-  Future<void> fetchData({bool isBackground = false}) async {
+  Future<void> fetchData({bool isBackground = false}) {
+    if (_disposed || currentClassName.isEmpty) return Future.value();
+    final name = currentClassName;
+    if (_requestClass == name && _request != null) return _request!;
+    final generation = ++_generation;
+    final owner = supabaseService.currentUserId;
+    _requestClass = name;
+    final future = Future<void>.microtask(
+      () => _fetchData(name, generation, owner, isBackground),
+    );
+    _request = future;
+    return future.whenComplete(() {
+      if (identical(_request, future)) _request = null;
+    });
+  }
+
+  Future<void> _fetchData(
+    String name,
+    int generation,
+    String? owner,
+    bool isBackground,
+  ) async {
+    bool current() =>
+        !_disposed &&
+        generation == _generation &&
+        currentClassName == name &&
+        supabaseService.currentUserId == owner &&
+        owner != null;
+    if (!current()) return;
     if (!isBackground) {
       isLoading = true;
       errorMessage = '';
@@ -105,9 +162,8 @@ class KelasLogic extends ChangeNotifier {
     }
 
     try {
-      final dataList = await _siswaRepository.getStudentsByClassToday(
-        currentClassName,
-      );
+      final dataList = await _siswaRepository.getStudentsByClassToday(name);
+      if (!current()) return;
 
       // Sort by name alphabetically
       dataList.sort((a, b) => a.nama.compareTo(b.nama));
@@ -120,15 +176,15 @@ class KelasLogic extends ChangeNotifier {
       _originalList = dataList;
       _applyFilters();
     } catch (e) {
-      if (!isBackground) {
-        errorMessage = 'Gagal memuat data: $e';
+      if (current() && !isBackground) {
+        errorMessage = 'Gagal memuat data. Silakan coba lagi.';
       }
       SafeLog.debug('kelas_logic.error_kelaslogic');
     } finally {
-      if (!isBackground) {
+      if (current()) {
         isLoading = false;
+        notifyListeners();
       }
-      notifyListeners();
     }
   }
 

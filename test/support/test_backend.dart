@@ -135,6 +135,9 @@ class TestBackend {
           ? await inboxResponder!(request)
           : _json(request, []);
     }
+    if (method == 'POST' && path == '/rest/v1/rpc/siab_pending_surat_count') {
+      return _json(request, 0);
+    }
     if (method == 'POST' && path == '/rest/v1/rpc/siab_my_push_identity') {
       return identityResponder != null
           ? await identityResponder!(request)

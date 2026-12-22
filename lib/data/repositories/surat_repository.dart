@@ -187,21 +187,23 @@ class SuratRepository {
     }
   }
 
-  Future<List<SuratPengajuan>> getRiwayatSuratBySiswa(int siswaId) async {
+  static const int letterPageSize = 40;
+  static const _letterColumns =
+      'id,siswa_id,jenis,tanggal,tanggal_selesai,keterangan,file_url,status,catatan_guru,version,reviewed_by,reviewed_at,created_at';
+
+  Future<List<SuratPengajuan>> getRiwayatSuratBySiswa(
+    int siswaId, {
+    int? pageSize,
+    SuratPengajuan? before,
+  }) async {
     try {
-      final response = await _client
+      final query = _client
           .from(DbTables.surat)
           .select(
-            '*, siswa:siswa_id(nama, nis, kelas_id, kelas:kelas_id(nama_kelas))',
+            '$_letterColumns, siswa:siswa_id(nama, nis, kelas_id, kelas:kelas_id(nama_kelas))',
           )
-          .eq('siswa_id', siswaId)
-          .order('tanggal', ascending: false);
-      return (response as List)
-          .map(
-            (row) =>
-                SuratPengajuan.fromJson(Map<String, dynamic>.from(row as Map)),
-          )
-          .toList();
+          .eq('siswa_id', siswaId);
+      return await _readPage(query, pageSize: pageSize, before: before);
     } catch (error) {
       throw RepositoryException(
         message: 'Riwayat surat belum dapat dimuat. Silakan coba lagi.',
@@ -213,12 +215,14 @@ class SuratRepository {
   Future<List<SuratPengajuan>> getDaftarPengajuanGuru({
     int? kelasId,
     String? statusFilter,
+    int? pageSize,
+    SuratPengajuan? before,
   }) async {
     try {
       var query = _client
           .from(DbTables.surat)
           .select(
-            '*, siswa!inner(id, nama, nis, kelas_id, kelas:kelas_id(id, nama_kelas))',
+            '$_letterColumns, siswa!inner(id, nama, nis, kelas_id, kelas:kelas_id(id, nama_kelas))',
           );
       if (kelasId != null) query = query.eq('siswa.kelas_id', kelasId);
       if (statusFilter != null &&
@@ -226,19 +230,42 @@ class SuratRepository {
           statusFilter != 'semua') {
         query = query.eq('status', statusFilter.toLowerCase());
       }
-      final response = await query.order('tanggal', ascending: false);
-      return (response as List)
-          .map(
-            (row) =>
-                SuratPengajuan.fromJson(Map<String, dynamic>.from(row as Map)),
-          )
-          .toList();
+      return await _readPage(query, pageSize: pageSize, before: before);
     } catch (error) {
       throw RepositoryException(
         message: 'Daftar surat belum dapat dimuat. Silakan coba lagi.',
         originalException: error,
       );
     }
+  }
+
+  /// Stable date/ID ordering avoids skipping rows when new letters arrive.
+  /// One extra row lets callers determine whether another page exists.
+  Future<List<SuratPengajuan>> _readPage(
+    PostgrestFilterBuilder<PostgrestList> query, {
+    int? pageSize,
+    SuratPengajuan? before,
+  }) async {
+    if (pageSize != null && (pageSize < 1 || pageSize > 100)) {
+      throw ArgumentError('Invalid letter page size');
+    }
+    if (before != null) {
+      final date = before.tanggal;
+      if (before.id <= 0 ||
+          !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) ||
+          DateTime.tryParse(date) == null) {
+        throw const FormatException('Invalid letter cursor');
+      }
+      query = query.or(
+        'tanggal.lt.$date,and(tanggal.eq.$date,id.lt.${before.id})',
+      );
+    }
+    var ordered = query
+        .order('tanggal', ascending: false)
+        .order('id', ascending: false);
+    if (pageSize != null) ordered = ordered.limit(pageSize + 1);
+    final rows = await ordered;
+    return rows.map(SuratPengajuan.fromJson).toList();
   }
 
   Future<bool> approvePengajuan({
@@ -366,11 +393,23 @@ class SuratRepository {
     required String tanggalStr,
   }) => _documents.upload(file: file, siswaId: siswaId);
 
-  Future<int> getPendingSuratCount({int? kelasId}) async =>
-      (await getDaftarPengajuanGuru(
-        kelasId: kelasId,
-        statusFilter: SuratStatus.menunggu.value,
-      )).length;
+  Future<int> getPendingSuratCount({int? kelasId}) async {
+    try {
+      final count = await _client.rpc(
+        'siab_pending_surat_count',
+        params: {'p_kelas_id': kelasId},
+      );
+      if (count is! int || count < 0) {
+        throw const FormatException('Invalid pending letter count');
+      }
+      return count;
+    } catch (error) {
+      throw RepositoryException(
+        message: 'Jumlah surat menunggu belum dapat dimuat.',
+        originalException: error,
+      );
+    }
+  }
 }
 
 class _SubmissionIntent {
