@@ -48,7 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleGuruLogin() async {
-    if (!_guruFormKey.currentState!.validate()) return;
+    if (_isLoading || !_guruFormKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
@@ -179,6 +179,7 @@ class _LoginScreenState extends State<LoginScreen> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           return SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Column(
@@ -206,13 +207,18 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildHeader() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(24, 60, 24, 55),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        MediaQuery.paddingOf(context).top + 24,
+        24,
+        48,
+      ),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           colors: [
             Color(0xFF1E3A8A), // Deep Navy
-            Color(0xFF2563EB), // Vibrant Royal Blue
-            Color(0xFF3B82F6), // Sky Blue
+            Color(0xFF1D4ED8), // Royal Blue
+            Color(0xFF2563EB), // Blue
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -286,7 +292,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: Colors.black.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: Colors.white30, width: 1),
                 ),
@@ -299,12 +305,15 @@ class _LoginScreenState extends State<LoginScreen> {
                       color: Colors.white,
                     ),
                     SizedBox(width: 6),
-                    Text(
-                      'Sistem Presensi Digital Siswa',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                    Flexible(
+                      child: Text(
+                        'Sistem Presensi Digital Siswa',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
@@ -373,116 +382,80 @@ class _LoginScreenState extends State<LoginScreen> {
         color: const Color(0xFFF1F5F9),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
-        children: [
-          // Tab Guru
-          Expanded(
-            child: BouncingWidget(
-              onTap: () {
-                if (_selectedMode != LoginMode.guru) {
-                  setState(() => _selectedMode = LoginMode.guru);
-                  HapticFeedback.selectionClick();
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  color: _selectedMode == LoginMode.guru
-                      ? Colors.white
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: _selectedMode == LoginMode.guru
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.06),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.badge_rounded,
-                      size: 16,
-                      color: _selectedMode == LoginMode.guru
-                          ? const Color(0xFF2563EB)
-                          : const Color(0xFF64748B),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Guru / Admin',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: _selectedMode == LoginMode.guru
-                            ? const Color(0xFF1E293B)
-                            : const Color(0xFF64748B),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final guru = _buildModeTab(
+            LoginMode.guru,
+            'Guru / Admin',
+            Icons.badge_rounded,
+          );
+          final wali = _buildModeTab(
+            LoginMode.wali,
+            'Wali Murid',
+            Icons.family_restroom_rounded,
+          );
+          final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+          if (constraints.maxWidth < 240 * scale) {
+            return Column(children: [guru, wali]);
+          }
+          return Row(
+            children: [
+              Expanded(child: guru),
+              Expanded(child: wali),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
-          // Tab Wali Murid
-          Expanded(
-            child: BouncingWidget(
-              onTap: () {
-                if (_selectedMode != LoginMode.wali) {
-                  setState(() => _selectedMode = LoginMode.wali);
-                  HapticFeedback.selectionClick();
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  color: _selectedMode == LoginMode.wali
-                      ? Colors.white
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: _selectedMode == LoginMode.wali
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.06),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.family_restroom_rounded,
-                      size: 16,
-                      color: _selectedMode == LoginMode.wali
-                          ? const Color(0xFF2563EB)
-                          : const Color(0xFF64748B),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Wali Murid',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: _selectedMode == LoginMode.wali
-                            ? const Color(0xFF1E293B)
-                            : const Color(0xFF64748B),
-                      ),
-                    ),
-                  ],
+  Widget _buildModeTab(LoginMode mode, String label, IconData icon) {
+    final selected = _selectedMode == mode;
+    return BouncingWidget(
+      selected: selected,
+      onTap: _isLoading
+          ? null
+          : () {
+              if (!selected) {
+                FocusScope.of(context).unfocus();
+                setState(() => _selectedMode = mode);
+                HapticFeedback.selectionClick();
+              }
+            },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: selected
+                  ? const Color(0xFF2563EB)
+                  : const Color(0xFF475569),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: selected
+                      ? const Color(0xFF1E293B)
+                      : const Color(0xFF475569),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -494,7 +467,7 @@ class _LoginScreenState extends State<LoginScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Portal Guru & Petugas',
+            'Portal Guru & Admin',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
@@ -503,7 +476,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Masukkan email dan password akun terdaftar',
+            'Masukkan email dan kata sandi akun terdaftar.',
             style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 20),
@@ -517,6 +490,7 @@ class _LoginScreenState extends State<LoginScreen> {
             decoration: InputDecoration(
               labelText: 'Email Akun',
               hintText: 'nama@sekolah.sch.id',
+              errorMaxLines: 5,
               prefixIcon: const Icon(
                 Icons.alternate_email_rounded,
                 color: Color(0xFF2563EB),
@@ -560,12 +534,16 @@ class _LoginScreenState extends State<LoginScreen> {
             style: const TextStyle(fontWeight: FontWeight.w500),
             decoration: InputDecoration(
               labelText: 'Kata Sandi',
-              hintText: 'Masukkan password',
+              hintText: 'Kata sandi',
+              errorMaxLines: 5,
               prefixIcon: const Icon(
                 Icons.lock_outline_rounded,
                 color: Color(0xFF2563EB),
               ),
               suffixIcon: IconButton(
+                tooltip: _obscurePassword
+                    ? 'Tampilkan kata sandi'
+                    : 'Sembunyikan kata sandi',
                 icon: Icon(
                   _obscurePassword
                       ? Icons.visibility_off_outlined
@@ -596,10 +574,10 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             validator: (value) {
               if (value == null || value.isEmpty) {
-                return 'Password tidak boleh kosong';
+                return 'Kata sandi tidak boleh kosong';
               }
               if (value.length < 6) {
-                return 'Password minimal 6 karakter';
+                return 'Kata sandi minimal 6 karakter';
               }
               return null;
             },
@@ -609,7 +587,17 @@ class _LoginScreenState extends State<LoginScreen> {
           // Submit Button
           BouncingWidget(
             onTap: _isLoading ? null : _handleGuruLogin,
-            child: _buildSubmitButton(label: 'MASUK SEBAGAI GURU'),
+            semanticLabel: _isLoading ? 'Sedang masuk' : null,
+            child: _buildSubmitButton(label: 'MASUK'),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Lupa kata sandi atau akun bermasalah? Hubungi admin sekolah.',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: Color(0xFF475569),
+            ),
           ),
         ],
       ),
@@ -633,7 +621,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Masuk dengan OTP ke kontak yang didaftarkan sekolah.',
+            'Masuk dengan kode OTP ke email atau nomor HP yang terdaftar di sekolah.',
             style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
           ),
           const SizedBox(height: 20),
@@ -647,10 +635,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
             textInputAction: TextInputAction.done,
             onFieldSubmitted: (_) => _handleWaliLogin(),
-            decoration: _otpDecoration(
-              'Email atau nomor HP terdaftar',
-              Icons.contact_mail_outlined,
-            ),
+            decoration: _otpDecoration('Kontak', Icons.contact_mail_outlined),
             validator: (value) {
               if (value == null || value.trim().isEmpty) {
                 return 'Kontak terdaftar wajib diisi';
@@ -713,13 +698,14 @@ class _LoginScreenState extends State<LoginScreen> {
             onTap: _isLoading || (!awaitingCode && _otpCooldown > 0)
                 ? null
                 : _handleWaliLogin,
+            semanticLabel: _isLoading ? 'Memproses kode OTP' : null,
             child: _buildSubmitButton(
               label: awaitingCode ? 'VERIFIKASI OTP' : 'KIRIM KODE OTP',
             ),
           ),
           const SizedBox(height: 12),
           const Text(
-            'Akun dan hubungan anak dikelola oleh admin sekolah. NIS tidak digunakan untuk masuk.',
+            'Jika kontak berubah atau kode tidak diterima, hubungi admin sekolah untuk bantuan akun dan hubungan anak.',
             style: TextStyle(
               fontSize: 12,
               height: 1.4,
@@ -734,6 +720,7 @@ class _LoginScreenState extends State<LoginScreen> {
   InputDecoration _otpDecoration(String label, IconData icon) =>
       InputDecoration(
         labelText: label,
+        errorMaxLines: 5,
         prefixIcon: Icon(icon, color: const Color(0xFF2563EB)),
         filled: true,
         fillColor: const Color(0xFFF8FAFC),
@@ -747,12 +734,13 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildSubmitButton({required String label}) {
     return Container(
       width: double.infinity,
-      height: 52,
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: _isLoading
               ? [Colors.grey.shade400, Colors.grey.shade500]
-              : [const Color(0xFF1D4ED8), const Color(0xFF3B82F6)],
+              : [const Color(0xFF1D4ED8), const Color(0xFF2563EB)],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ),
@@ -780,13 +768,16 @@ class _LoginScreenState extends State<LoginScreen> {
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                      letterSpacing: 0.6,
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        letterSpacing: 0.6,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -815,12 +806,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 color: Color(0xFF94A3B8),
               ),
               const SizedBox(width: 6),
-              Text(
-                '© ${DateTime.now().year} ${AppConstants.schoolName}',
-                style: const TextStyle(
-                  color: Color(0xFF64748B),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+              Flexible(
+                child: Text(
+                  '© ${DateTime.now().year} ${AppConstants.schoolName}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFF475569),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],
