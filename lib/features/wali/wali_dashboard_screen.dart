@@ -10,6 +10,7 @@ import '../../core/school_clock.dart';
 import '../../data/services/supabase_service.dart';
 import 'package:intl/intl.dart';
 import '../../core/ui/bouncing_widget.dart';
+import '../../core/ui/adaptive_tile_wrap.dart';
 import '../../data/models/wali_murid_models.dart';
 import '../../data/repositories/wali_repository.dart';
 import '../../data/repositories/auth_repository.dart';
@@ -404,7 +405,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Keluar dari Akun Orang Tua?'),
+        title: const Text('Keluar dari akun Wali Murid?'),
         content: const Text(
           'Anda dapat masuk kembali menggunakan OTP ke kontak yang terdaftar di sekolah.',
         ),
@@ -512,6 +513,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   _buildSliverHeader(),
+                  SliverToBoxAdapter(child: _buildChildHeader()),
                   SliverToBoxAdapter(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -572,166 +574,76 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
 
   Widget _buildSliverHeader() {
     return SliverAppBar(
-      expandedHeight: 180,
       pinned: true,
       backgroundColor: const Color(0xFF1E3A8A),
-      elevation: 0,
-      flexibleSpace: FlexibleSpaceBar(
-        background: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                Color(0xFF1E3A8A), // Deep Navy
-                Color(0xFF2563EB), // Royal Blue
-                Color(0xFF3B82F6), // Vibrant Blue
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+      foregroundColor: Colors.white,
+      toolbarHeight: MediaQuery.textScalerOf(
+        context,
+      ).scale(36).clamp(56.0, double.infinity),
+      title: const Text('Wali Murid'),
+      actions: [
+        IconButton(
+          tooltip: 'Keluar dari akun',
+          onPressed: _handleLogout,
+          icon: const Icon(Icons.logout_rounded),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChildHeader() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF1E3A8A), Color(0xFF1D4ED8)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            AppConstants.schoolName,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Top Row: School Label & Logout
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.school_rounded,
-                              color: Colors.white,
-                              size: 18,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const Text(
-                            AppConstants.schoolName,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      // Logout / Exit Button
-                      BouncingWidget(
-                        onTap: _handleLogout,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(
-                                Icons.logout_rounded,
-                                color: Colors.white,
-                                size: 14,
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                'Keluar',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-
-                  // Student Title & Class Badge
-                  if (_activeChild != null) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _activeChild!.nama,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.5,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.25,
-                                      ),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      _activeChild!.namaKelas,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'NIS: ${_activeChild!.nis}',
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.85,
-                                      ),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                ],
+          if (_activeChild != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _activeChild!.nama,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
               ),
             ),
-          ),
-        ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              children: [
+                Text(
+                  _activeChild!.namaKelas,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'NIS: ${_activeChild!.nis}',
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -805,8 +717,8 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
                               ? 'Kirim surat izin/sakit mandiri ke Wali Kelas'
                               : 'Pengajuan baru hanya untuk siswa aktif',
                           style: const TextStyle(
-                            fontSize: 11,
-                            color: Colors.white70,
+                            fontSize: 12,
+                            color: Colors.white,
                           ),
                         ),
                       ],
@@ -824,199 +736,189 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
           const SizedBox(height: 10),
 
           // 2. Secondary Row: Riwayat Info & Chat Wali Kelas
-          Row(
+          AdaptiveTileWrap(
+            minTileWidth: 145,
+            maxColumns: 2,
+            spacing: 10,
             children: [
               // Riwayat Notifikasi
-              Expanded(
-                child: BouncingWidget(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            WaliNotificationsScreen(child: _activeChild!),
-                      ),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
+              BouncingWidget(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          WaliNotificationsScreen(child: _activeChild!),
                     ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: _unreadNotifCount > 0
-                            ? const Color(0xFF93C5FD)
-                            : const Color(0xFFE2E8F0),
-                        width: _unreadNotifCount > 0 ? 1.5 : 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.03),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: _unreadNotifCount > 0
+                          ? const Color(0xFF93C5FD)
+                          : const Color(0xFFE2E8F0),
+                      width: _unreadNotifCount > 0 ? 1.5 : 1,
                     ),
-                    child: Row(
-                      children: [
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(7),
-                              decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFF8B5CF6,
-                                ).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                Icons.campaign_rounded,
-                                color: Color(0xFF8B5CF6),
-                                size: 18,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.03),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: const Color(
+                                0xFF8B5CF6,
+                              ).withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.campaign_rounded,
+                              color: Color(0xFF8B5CF6),
+                              size: 18,
+                            ),
+                          ),
+                          if (_unreadNotifCount > 0)
+                            Positioned(
+                              top: -2,
+                              right: -2,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFEF4444),
+                                  shape: BoxShape.circle,
+                                ),
                               ),
                             ),
-                            if (_unreadNotifCount > 0)
-                              Positioned(
-                                top: -2,
-                                right: -2,
-                                child: Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFEF4444),
-                                    shape: BoxShape.circle,
+                        ],
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 4,
+                              children: [
+                                const Text(
+                                  'Notifikasi',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1E293B),
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Flexible(
+                                if (_unreadNotifCount > 0) ...[
+                                  const SizedBox(width: 4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFEF4444),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
                                     child: Text(
-                                      'Notifikasi',
-                                      style: TextStyle(
+                                      '$_unreadNotifCount',
+                                      style: const TextStyle(
+                                        color: Colors.white,
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
-                                        color: Color(0xFF1E293B),
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  if (_unreadNotifCount > 0) ...[
-                                    const SizedBox(width: 4),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 5,
-                                        vertical: 1.5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFEF4444),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        '$_unreadNotifCount',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
                                 ],
+                              ],
+                            ),
+                            Text(
+                              _unreadNotifCount > 0
+                                  ? '$_unreadNotifCount pengumuman baru'
+                                  : 'Info resmi sekolah',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: _unreadNotifCount > 0
+                                    ? const Color(0xFF7C3AED)
+                                    : const Color(0xFF64748B),
+                                fontWeight: _unreadNotifCount > 0
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
                               ),
-                              Text(
-                                _unreadNotifCount > 0
-                                    ? '$_unreadNotifCount pengumuman baru'
-                                    : 'Info resmi sekolah',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: _unreadNotifCount > 0
-                                      ? const Color(0xFF7C3AED)
-                                      : const Color(0xFF64748B),
-                                  fontWeight: _unreadNotifCount > 0
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
 
               // Chat Wali Kelas
-              Expanded(
-                child: BouncingWidget(
-                  onTap: () => _openWhatsApp(
-                    _activeChild?.waliKelasNoHp,
-                    _activeChild?.nama ?? '',
+              BouncingWidget(
+                onTap: () => _openWhatsApp(
+                  _activeChild?.waliKelasNoHp,
+                  _activeChild?.nama ?? '',
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
                   ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.chat_rounded, color: Colors.white, size: 18),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Wali Kelas',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF047857),
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF047857).withValues(alpha: 0.2),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.chat_rounded, color: Colors.white, size: 18),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Wali Kelas',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
                               ),
-                              Text(
-                                'Kirim pesan WA',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: Colors.white70,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              'Kirim pesan WA',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1074,6 +976,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
             Row(
               children: [
                 IconButton(
+                  tooltip: 'Bulan sebelumnya',
                   onPressed: () => _handleMonthSwitch(
                     DateTime(_selectedMonth.year, _selectedMonth.month - 1),
                   ),
@@ -1086,6 +989,7 @@ class _WaliDashboardScreenState extends State<WaliDashboardScreen>
                   ),
                 ),
                 IconButton(
+                  tooltip: 'Bulan berikutnya',
                   onPressed:
                       DateTime(
                         _selectedMonth.year,

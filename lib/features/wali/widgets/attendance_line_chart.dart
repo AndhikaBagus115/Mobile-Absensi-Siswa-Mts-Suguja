@@ -33,7 +33,7 @@ class _AttendanceLineChartState extends State<AttendanceLineChart> {
         child: const Center(
           child: Text(
             'Belum ada data grafik untuk bulan ini',
-            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+            style: TextStyle(color: Color(0xFF475569), fontSize: 12),
           ),
         ),
       );
@@ -79,41 +79,26 @@ class _AttendanceLineChartState extends State<AttendanceLineChart> {
 
         const SizedBox(height: 10),
 
-        // X-Axis Labels
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: widget.points.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final pt = entry.value;
-            final isSelected = _selectedPointIndex == idx;
-
-            return Expanded(
-              child: GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() => _selectedPointIndex = idx);
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Center(
-                    child: Text(
-                      pt.label,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.w600,
-                        color: isSelected
-                            ? const Color(0xFF2563EB)
-                            : const Color(0xFF64748B),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+        // Each point also has a keyboard- and screen-reader-accessible control.
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final entry in widget.points.asMap().entries)
+              ChoiceChip(
+                label: Text(
+                  entry.value.label,
+                  style: const TextStyle(fontSize: 12),
                 ),
+                selected: _selectedPointIndex == entry.key,
+                onSelected: (selected) {
+                  HapticFeedback.selectionClick();
+                  setState(
+                    () => _selectedPointIndex = selected ? entry.key : null,
+                  );
+                },
               ),
-            );
-          }).toList(),
+          ],
         ),
       ],
     );
@@ -128,9 +113,14 @@ class _AttendanceLineChartState extends State<AttendanceLineChart> {
 
     if (chartWidth <= 0) return;
 
-    final stepX = chartWidth / (widget.points.length - 1);
+    final stepX = widget.points.length == 1
+        ? chartWidth
+        : chartWidth / (widget.points.length - 1);
     final relativeX = localPos.dx - paddingLeft;
-    final index = (relativeX / stepX).round().clamp(0, widget.points.length - 1);
+    final index = (relativeX / stepX).round().clamp(
+      0,
+      widget.points.length - 1,
+    );
 
     if (_selectedPointIndex != index) {
       HapticFeedback.lightImpact();
@@ -175,11 +165,9 @@ class _AttendanceLineChartState extends State<AttendanceLineChart> {
               tooltipText,
               style: const TextStyle(
                 color: Colors.white,
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: FontWeight.bold,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
@@ -236,8 +224,8 @@ class _LineChartPainter extends CustomPainter {
       textPainter.text = TextSpan(
         text: '$val%',
         style: const TextStyle(
-          color: Color(0xFF94A3B8),
-          fontSize: 9,
+          color: Color(0xFF475569),
+          fontSize: 11,
           fontWeight: FontWeight.w600,
         ),
       );
@@ -273,7 +261,14 @@ class _LineChartPainter extends CustomPainter {
       final controlX2 = current.dx + (next.dx - current.dx) / 2;
       final controlY2 = next.dy;
 
-      path.cubicTo(controlX1, controlY1, controlX2, controlY2, next.dx, next.dy);
+      path.cubicTo(
+        controlX1,
+        controlY1,
+        controlX2,
+        controlY2,
+        next.dx,
+        next.dy,
+      );
     }
 
     // 4. Draw Gradient Fill under the line
