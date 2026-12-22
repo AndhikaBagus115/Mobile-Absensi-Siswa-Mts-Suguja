@@ -63,19 +63,19 @@ class Guru {
 
   /// Convert Guru to JSON for sending to Supabase
   Map<String, dynamic> toJson() => {
-        GuruColumns.id: id,
-        GuruColumns.nip: nip,
-        GuruColumns.nama: nama,
-        GuruColumns.email: email,
-        GuruColumns.noHp: noHp,
-        GuruColumns.status: status,
-        GuruColumns.role: role.value,
-        GuruColumns.fotoUrl: fotoUrl,
-        GuruColumns.avatarUrl: avatarUrl,
-        GuruColumns.kelasDiampu: kelasDiampu,
-        GuruColumns.createdAt: createdAt.toIso8601String(),
-        GuruColumns.updatedAt: updatedAt?.toIso8601String(),
-      };
+    GuruColumns.id: id,
+    GuruColumns.nip: nip,
+    GuruColumns.nama: nama,
+    GuruColumns.email: email,
+    GuruColumns.noHp: noHp,
+    GuruColumns.status: status,
+    GuruColumns.role: role.value,
+    GuruColumns.fotoUrl: fotoUrl,
+    GuruColumns.avatarUrl: avatarUrl,
+    GuruColumns.kelasDiampu: kelasDiampu,
+    GuruColumns.createdAt: createdAt.toIso8601String(),
+    GuruColumns.updatedAt: updatedAt?.toIso8601String(),
+  };
 
   /// Check if user is admin
   bool get isAdmin => role == UserRole.admin;
@@ -84,7 +84,11 @@ class Guru {
   bool get isGuru => role == UserRole.guru;
 
   /// Get display avatar URL (with fallback)
-  String? get displayAvatarUrl => avatarUrl ?? fotoUrl;
+  String? get displayAvatarUrl => avatarUrl?.trim().isNotEmpty == true
+      ? avatarUrl
+      : fotoUrl?.trim().isNotEmpty == true
+      ? fotoUrl
+      : null;
 
   /// Get list of all class names taught
   List<String> get allClassNames {
@@ -124,7 +128,8 @@ class Guru {
   }
 
   @override
-  String toString() => 'Guru(id: $id, nip: $nip, nama: $nama, role: ${role.value})';
+  String toString() =>
+      'Guru(id: $id, nip: $nip, nama: $nama, role: ${role.value})';
 
   @override
   bool operator ==(Object other) =>
