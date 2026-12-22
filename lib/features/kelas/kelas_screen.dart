@@ -4,6 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/ui/bouncing_widget.dart';
+import '../../core/ui/screen_activity.dart';
 import '../../data/models/models.dart';
 import 'kelas_logic.dart';
 import '../edit_siswa/edit_siswa_screen.dart';
@@ -17,13 +18,31 @@ class KelasScreen extends StatefulWidget {
   State<KelasScreen> createState() => _KelasScreenState();
 }
 
-class _KelasScreenState extends State<KelasScreen> {
+class _KelasScreenState extends State<KelasScreen>
+    with WidgetsBindingObserver, ScreenActivity<KelasScreen> {
   late final KelasLogic _logic;
+  bool _hasBeenActive = false;
 
   @override
   void initState() {
     super.initState();
     _logic = KelasLogic()..init(widget.namaKelas);
+  }
+
+  @override
+  void onScreenActivityChanged(bool active) {
+    if (active) {
+      _logic.startAutoRefresh(refresh: _hasBeenActive);
+      _hasBeenActive = true;
+    } else {
+      _logic.stopAutoRefresh();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant KelasScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.namaKelas != widget.namaKelas) _logic.init(widget.namaKelas);
   }
 
   @override
@@ -583,7 +602,6 @@ class _SiswaCardItem extends StatelessWidget {
                     ),
                   ),
                 );
-                if (context.mounted) logic.fetchData();
               },
               child: Container(
                 padding: const EdgeInsets.all(8),

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/ui/animated_counter.dart';
 import '../../core/ui/bouncing_widget.dart';
+import '../../core/ui/screen_activity.dart';
 import '../../data/models/models.dart';
 import 'dashboard_logic.dart';
 import 'form_login.dart';
@@ -19,9 +20,7 @@ class DashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (_) => DashboardLogic()
-        ..loadDashboard()
-        ..startAutoRefresh(),
+      create: (_) => DashboardLogic()..loadDashboard(),
       child: const _DashboardView(),
     );
   }
@@ -35,45 +34,44 @@ class _DashboardView extends StatefulWidget {
 }
 
 class _DashboardViewState extends State<_DashboardView>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, ScreenActivity<_DashboardView> {
   String? _selectedKelas;
+  late DashboardLogic _logic;
+  bool _hasBeenActive = false;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
+  void didChangeDependencies() {
+    _logic = context.read<DashboardLogic>();
+    super.didChangeDependencies();
   }
 
   @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!mounted) return;
-    final logic = context.read<DashboardLogic>();
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      logic.stopAutoRefresh();
-    } else if (state == AppLifecycleState.resumed) {
-      logic.loadDashboard(isBackground: true);
-      logic.startAutoRefresh();
+  void onScreenActivityChanged(bool active) {
+    if (active && _selectedKelas == null) {
+      _logic.startAutoRefresh(refresh: _hasBeenActive);
+      _hasBeenActive = true;
+    } else {
+      _logic.stopAutoRefresh();
     }
   }
 
+  void _selectClass(String? name) {
+    _logic.stopAutoRefresh();
+    setState(() => _selectedKelas = name);
+    if (name == null && screenIsActive) _logic.startAutoRefresh(refresh: true);
+  }
+
   void _onKelasSelected(String namaKelas) {
-    setState(() => _selectedKelas = namaKelas);
+    _selectClass(namaKelas);
     Navigator.pop(context); // Close drawer
   }
 
   void _openKelasDirectly(String namaKelas) {
-    setState(() => _selectedKelas = namaKelas);
+    _selectClass(namaKelas);
   }
 
   void _onHomeSelected() {
-    setState(() => _selectedKelas = null);
+    _selectClass(null);
     Navigator.pop(context); // Close drawer
   }
 
@@ -171,8 +169,7 @@ class _DashboardViewState extends State<_DashboardView>
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () {
-                  setState(() => _selectedKelas = null);
-                  logic.loadDashboard(isBackground: true);
+                  _selectClass(null);
                 },
               )
             : null,
@@ -201,7 +198,7 @@ class _DashboardViewState extends State<_DashboardView>
                     MaterialPageRoute(
                       builder: (_) => const PersetujuanSuratScreen(),
                     ),
-                  ).then((_) => logic.loadDashboard());
+                  );
                 },
               ),
               if (logic.pendingSuratCount > 0)
@@ -252,14 +249,15 @@ class _DashboardViewState extends State<_DashboardView>
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const ProfilGuruScreen()),
-              ).then((_) => logic.loadDashboard());
+              );
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Perbarui Data',
-            onPressed: logic.loadDashboard,
-          ),
+          if (_selectedKelas == null)
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Perbarui Data',
+              onPressed: logic.loadDashboard,
+            ),
           const SizedBox(width: 4),
         ],
       ),
@@ -269,10 +267,12 @@ class _DashboardViewState extends State<_DashboardView>
               canPop: false,
               onPopInvokedWithResult: (didPop, result) {
                 if (didPop) return;
-                setState(() => _selectedKelas = null);
-                logic.loadDashboard(isBackground: true);
+                _selectClass(null);
               },
-              child: KelasScreen(namaKelas: _selectedKelas!),
+              child: KelasScreen(
+                key: ValueKey(_selectedKelas),
+                namaKelas: _selectedKelas!,
+              ),
             )
           : RefreshIndicator(
               onRefresh: logic.loadDashboard,
@@ -307,7 +307,7 @@ class _DashboardViewState extends State<_DashboardView>
                         MaterialPageRoute(
                           builder: (_) => const PersetujuanSuratScreen(),
                         ),
-                      ).then((_) => logic.loadDashboard());
+                      );
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -608,7 +608,7 @@ class _DashboardViewState extends State<_DashboardView>
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const ProfilGuruScreen()),
-              ).then((_) => logic.loadDashboard());
+              );
             },
             child: Container(
               width: double.infinity,
@@ -707,7 +707,7 @@ class _DashboardViewState extends State<_DashboardView>
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const ProfilGuruScreen()),
-              ).then((_) => logic.loadDashboard());
+              );
             },
           ),
           ListTile(
@@ -746,7 +746,7 @@ class _DashboardViewState extends State<_DashboardView>
                 MaterialPageRoute(
                   builder: (_) => const PersetujuanSuratScreen(),
                 ),
-              ).then((_) => logic.loadDashboard());
+              );
             },
           ),
           const Divider(),
