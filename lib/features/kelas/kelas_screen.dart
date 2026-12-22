@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/ui/bouncing_widget.dart';
+import '../../core/constants.dart';
 import '../../core/ui/screen_activity.dart';
 import '../../data/models/models.dart';
 import 'kelas_logic.dart';
@@ -237,55 +237,24 @@ class _KelasScreenView extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     final isSelected = selectedKey == filterKey;
-    return InkWell(
-      onTap: () {
+    final foreground = StatusColors.getAttendanceTextColor(filterKey);
+    return ChoiceChip(
+      label: Text('$label ($count)'),
+      selected: isSelected,
+      onSelected: (_) {
         HapticFeedback.lightImpact();
         onTap();
       },
-      borderRadius: BorderRadius.circular(20),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? color : color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? color : color.withValues(alpha: 0.3),
-            width: 1.2,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: isSelected ? Colors.white : color,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                fontSize: 12,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? Colors.white.withValues(alpha: 0.25)
-                    : color.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                '$count',
-                style: TextStyle(
-                  color: isSelected ? Colors.white : color,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11,
-                ),
-              ),
-            ),
-          ],
-        ),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: isSelected ? Colors.white : foreground,
       ),
+      checkmarkColor: Colors.white,
+      selectedColor: foreground,
+      backgroundColor: color.withValues(alpha: 0.08),
+      side: BorderSide(color: foreground.withValues(alpha: 0.4)),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
     );
   }
 
@@ -293,7 +262,7 @@ class _KelasScreenView extends StatelessWidget {
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       child: Container(
-        height: 380,
+        constraints: const BoxConstraints(minHeight: 240),
         alignment: Alignment.center,
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -380,244 +349,147 @@ class _SiswaCardItem extends StatelessWidget {
     final logic = context.read<KelasLogic>();
     final statusText = logic.getStatusDisplay(item);
     final statusColor = logic.getStatusColor(item);
-
-    // Initial for student avatar
-    final initial = item.nama.isNotEmpty ? item.nama[0].toUpperCase() : '?';
+    final foreground = StatusColors.getAttendanceTextColor(item.statusAbsensi);
+    final statusIcon = switch (item.statusAbsensi?.toLowerCase()) {
+      'hadir' => Icons.check_circle_outline_rounded,
+      'terlambat' => Icons.schedule_rounded,
+      'sakit' => Icons.healing_rounded,
+      'izin' => Icons.assignment_outlined,
+      'alfa' => Icons.cancel_outlined,
+      'pulang' => Icons.home_outlined,
+      _ => Icons.schedule_rounded,
+    };
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: CircleAvatar(
+              radius: 20,
+              backgroundColor: statusColor.withValues(alpha: 0.12),
+              foregroundColor: foreground,
+              child: const Icon(Icons.person_outline_rounded),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.nama,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: Color(0xFF1E293B),
+                  ),
+                ),
+                Text(
+                  '#${item.no > 0 ? item.no : index}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF475569),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: foreground.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(statusIcon, size: 16, color: foreground),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              statusText,
+                              style: TextStyle(
+                                color: foreground,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      item.jamMasuk != null
+                          ? 'Masuk: ${item.jamMasuk!.substring(0, 5)} WIB'
+                          : 'ID Siswa: #${item.id}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
+                    if (item.fileUrl != null && item.fileUrl!.isNotEmpty)
+                      const Text(
+                        'Ada Surat',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF1D4ED8),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+                if (item.keterangan != null &&
+                    item.keterangan!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    item.keterangan!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF92400E),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Edit absensi ${item.nama}',
+            icon: const Icon(Icons.edit_note_rounded, color: Color(0xFF1D4ED8)),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => EditSiswaScreen(
+                    siswaId: item.id,
+                    tanggal: DateTime.now(),
+                    no: item.no.toString(),
+                    nama: item.nama,
+                    statusAwal: item.statusAbsensi,
+                    keteranganAwal: item.keterangan,
+                    suratUrl: item.fileUrl,
+                  ),
+                ),
+              );
+            },
           ),
         ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            // Student Avatar Initial Badge
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    statusColor.withValues(alpha: 0.2),
-                    statusColor.withValues(alpha: 0.4),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-
-            // Student Info
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          '#${item.no > 0 ? item.no : index}',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey.shade700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          item.nama,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            color: Color(0xFF1E293B),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      if (item.jamMasuk != null) ...[
-                        Icon(
-                          Icons.access_time_rounded,
-                          size: 12,
-                          color: Colors.grey.shade600,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Masuk: ${item.jamMasuk!.substring(0, 5)} WIB',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                      ] else ...[
-                        Text(
-                          'ID Siswa: #${item.id}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey.shade500,
-                          ),
-                        ),
-                      ],
-                      if (item.fileUrl != null && item.fileUrl!.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.blue.shade50,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.attach_file_rounded,
-                                size: 10,
-                                color: Color(0xFF2563EB),
-                              ),
-                              Text(
-                                'Ada Surat',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  color: Color(0xFF2563EB),
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (item.keterangan != null &&
-                      item.keterangan!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.notes_rounded,
-                          size: 11,
-                          color: Colors.orange.shade800,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            item.keterangan!,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontStyle: FontStyle.italic,
-                              color: Colors.orange.shade900,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-
-            const SizedBox(width: 8),
-
-            // Status Badge Pill
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: statusColor.withValues(alpha: 0.4),
-                  width: 1,
-                ),
-              ),
-              child: Text(
-                statusText,
-                style: TextStyle(
-                  color: statusColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-
-            const SizedBox(width: 6),
-
-            // Bouncy Edit Button
-            BouncingWidget(
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => EditSiswaScreen(
-                      siswaId: item.id,
-                      tanggal: DateTime.now(),
-                      no: item.no.toString(),
-                      nama: item.nama,
-                      statusAwal: item.statusAbsensi,
-                      keteranganAwal: item.keterangan,
-                      suratUrl: item.fileUrl,
-                    ),
-                  ),
-                );
-              },
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.edit_note_rounded,
-                  color: Color(0xFF2563EB),
-                  size: 20,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
